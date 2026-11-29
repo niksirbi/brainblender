@@ -45,9 +45,10 @@ Decisions:
   The fetch folder is a staging area for the next import, not a cache:
   each fetch replaces its manifest. (Persistent caching stays with BrainGlobe.)
 - The manifest points at the cached OME-Zarrs (it doesn't copy them).
-  Top level: atlas name. Per volume: name, kind (template / annotation /
-  reference), zarr path, level, voxel size, extent in mm, and for intensity
-  images (template, references) the default contrast window and opacity floor.
+  Top level: atlas name and species. Per volume: name, kind (template /
+  annotation / reference), zarr path, level, axes, voxel size, shape, extent
+  and origin in mm, and (from commit 5) for intensity images (template,
+  references) the default contrast window and opacity floor.
   This replaces PR #5's `prepare-volume` command and `volume.json`.
 - `import-volumes` loads intensity volumes with Microscopy Nodes and places
   them in mesh space (mm, centred, X right, Y anterior, Z superior), so meshes
@@ -58,26 +59,41 @@ Decisions:
 
 ## Commits
 
-1. **Fetch side.** `fetch-volumes` with `--volumes`, `--level` and `--output`,
-   writing the manifest; remove `fetch-template`/`fetch-annotation`; `info`
-   lists volume names. Port from `volume-scenes`: `brainblender/volume.py`
-   (`default_window`, unequal y/x spacing check, empty-volume error),
-   reference lookup from `brainblender/atlas.py` (`template_location`),
-   `tests/synthetic.py`, `tests/test_volume.py`, and the reference tests in
-   `tests/test_atlas.py`. Add `zarr` as a direct dependency.
-   Update README "Working with volumes", AGENTS.md, and the
-   `fetch-template` mentions elsewhere.
-2. **Import side.** `import-volumes` CLI command plus
+Cadence: one small, single-purpose commit at a time. Each leaves the tests
+passing, updates README / AGENTS.md alongside the code, and gets a review
+of the staged diff before it is committed.
+
+Done:
+
+1. `info` lists every volume by name: template, annotation, and additional
+   references (`volume_locations`, which replaces PR #5's `template_location`).
+2. `fetch-volumes` replaces `fetch-template` / `fetch-annotation`
+   (`--volumes`, `--level`; names and levels are checked before any download).
+3. Fetch folder: `fetch-meshes` writes `meshes.json` + `meshes/` to
+   `$BRAINBLENDER_DATA_DIR/<atlas>/` (or `-o`); scenes write to
+   `$BRAINBLENDER_DATA_DIR/scenes/<scene>/`. Replaces `BRAINBLENDER_SCENES_DIR`.
+4. `fetch-volumes` writes `volumes.json` to the same fetch folder: per volume,
+   name, kind, zarr path, level, axes, voxel size, shape, extent and origin in mm.
+
+Next:
+
+5. **Contrast defaults.** Port `brainblender/volume.py` (`default_window`,
+   unequal y/x spacing check, empty-volume error), `tests/synthetic.py` and
+   `tests/test_volume.py`; add `zarr` as a direct dependency. Add the default
+   contrast window and opacity floor to template / reference entries.
+6. **Import side.** `import-volumes FETCH_DIR` plus
    `brainblender/blender/import_volumes.py`, built from
    `brainblender/blender/volume_setup.py` (load, pose like meshes, look).
    Port `tests/test_volume_scene.py` (headless Blender; skips without
-   Microscopy Nodes).
-3. **Template-cut scene.** Port `brainblender/blender/cut.py` + `tests/test_cut.py`
+   Microscopy Nodes). Decide here whether placement needs `origin_mm`.
+7. **Template-cut scene.** Port `brainblender/blender/cut.py` + `tests/test_cut.py`
    and `scenes/allen-mouse-template-cut/`, rebuilt on `import_volumes()`.
-4. **Smaller, independent items** (any order):
+8. **Smaller, independent items** (any order):
    - Save a `.blend` next to every scene render (no `.blend1` backup).
    - Pre-commit mypy hook runs `uv run mypy brainblender/`, and mypy skips
      Blender-only imports.
+
+Each of these may split further into smaller commits.
 
 Dropped: PR #5's design doc under `docs/superpowers/specs/`.
 
