@@ -46,46 +46,114 @@ def test_import_meshes_needs_a_manifest(tmp_path: Path) -> None:
     assert "fetch-meshes" in result.output
 
 
-def fake_atlas(root: Path, n_levels: int) -> SimpleNamespace:
-    """Atlas with a template and annotation, each with only OME-Zarr metadata."""
-    axes = [{"name": n, "type": "space", "unit": "micrometer"} for n in "zyx"]
+def fake_atlas(root: Path, n_levels: int, unit: str = "micrometer") -> SimpleNamespace:
+    """Atlas with a template, annotation and reference, with only OME-Zarr metadata.
+
+    Level ``s<i>`` has 25 * 2**i um voxels, shape (8, 6, 4) // 2**i, and
+    a translation of half its voxel size minus half that of ``s0``.
+    Downloads are recorded in ``atlas.downloads`` instead of happening.
+    """
+    axes = [{"name": n, "type": "space", "unit": unit} for n in "zyx"]
     datasets = [
         {
             "path": f"s{i}",
-            "coordinateTransformations": [{"type": "scale", "scale": [2**i] * 3}],
+            "coordinateTransformations": [
+                {"type": "scale", "scale": [25 * 2**i] * 3},
+                {"type": "translation", "translation": [12.5 * (2**i - 1)] * 3},
+            ],
         }
         for i in range(n_levels)
     ]
     attrs = {"ome": {"multiscales": [{"axes": axes, "datasets": datasets}]}}
     metadata = {
+        "species": "Mus musculus",
         "annotation_set": {
             "location": "/annotation",
             "template": {"location": "/template"},
-        }
+        },
+        "additional_references": [{"name": "ref", "location": "/ref"}],
     }
-    atlas = SimpleNamespace(root_dir=root, metadata=metadata)
+    downloads: list[str] = []
+    atlas = SimpleNamespace(
+        root_dir=root,
+        metadata=metadata,
+        downloads=downloads,
+        fs=SimpleNamespace(
+            get=lambda remote, local, recursive: downloads.append(local)
+        ),
+    )
     for location, file in volume_locations(metadata).values():
         zarr_dir = root / location / file
         zarr_dir.mkdir(parents=True)
         (zarr_dir / "zarr.json").write_text(json.dumps({"attributes": attrs}))
+        for i in range(n_levels):
+            (zarr_dir / f"s{i}").mkdir()
+            shape = [n // 2**i for n in (8, 6, 4)]
+            (zarr_dir / f"s{i}" / "zarr.json").write_text(json.dumps({"shape": shape}))
     return atlas
 
 
 @pytest.mark.parametrize(
-    ("args", "message"),
+    ("args", "unit", "message"),
     [
-        (["--volumes", "template,nope"], "no volume 'nope'"),
-        (["--volumes", "annotation", "--level", "3"], "annotation has no level 3"),
+        (["--volumes", "template,nope"], "micrometer", "no volume 'nope'"),
+        (
+            ["-v", "annotation", "--level", "3"],
+            "micrometer",
+            "annotation has no level 3",
+        ),
+        (
+            ["-v", "template,annotation"],
+            "parsec",
+            "template: unsupported unit 'parsec'",
+        ),
     ],
 )
 def test_fetch_volumes_rejects_bad_options_before_downloading(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], message: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    unit: str,
+    message: str,
 ) -> None:
-    """Unknown volume names and missing levels fail before any download."""
-    monkeypatch.setattr(cli, "load_atlas", lambda name: fake_atlas(tmp_path, 3))
+    """Unknown names, missing levels and unsupported units fail before downloading."""
+    atlas = fake_atlas(tmp_path, 3, unit=unit)
+    monkeypatch.setattr(cli, "load_atlas", lambda name: atlas)
 
-    result = runner.invoke(app, ["fetch-volumes", "x", *args])
+    result = runner.invoke(app, ["fetch-volumes", "x", *args, "-o", str(tmp_path)])
 
     assert result.exit_code != 0
     assert message in " ".join(result.output.split())
-    assert not (tmp_path / "template" / V3_TEMPLATE_NAME / "s0").exists()
+    assert atlas.downloads == []
+    assert not (tmp_path / "volumes.json").exists()
+
+
+def test_fetch_volumes_writes_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """volumes.json describes the chosen level of each volume, in mm."""
+    atlas = fake_atlas(tmp_path / "brainglobe", 3)
+    monkeypatch.setattr(cli, "load_atlas", lambda name: atlas)
+    out = tmp_path / "fetch"
+
+    args = ["fetch-volumes", "x", "-v", "template,ref", "--level", "1", "-o", str(out)]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    assert len(atlas.downloads) == 2 * 2  # levels s2 and s1 of both volumes
+    manifest = json.loads((out / "volumes.json").read_text())
+    assert manifest["atlas"] == "x"
+    assert manifest["species"] == "Mus musculus"
+    template, ref = manifest["volumes"]
+    assert template == {
+        "name": "template",
+        "kind": "template",
+        "zarr": str(tmp_path / "brainglobe" / "template" / V3_TEMPLATE_NAME),
+        "level": "s1",
+        "axes": ["z", "y", "x"],
+        "voxel_size_mm": [0.05, 0.05, 0.05],
+        "shape": [4, 3, 2],
+        "extent_mm": [0.2, 0.15, 0.1],
+        "origin_mm": [0.0125, 0.0125, 0.0125],
+    }
+    assert (ref["name"], ref["kind"]) == ("ref", "reference")

@@ -249,3 +249,56 @@ def fetch_volume(atlas: BrainGlobeAtlas, name: str, level: int) -> Path:
         remote = remote_url_s3.format(f"{location}/{file}/{path}/")
         atlas.fs.get(remote, str(zarr_path / path), recursive=True)
     return zarr_path
+
+
+def volume_entry(atlas: BrainGlobeAtlas, name: str, level: int) -> dict:
+    """Describe one level of a volume, for the volumes manifest.
+
+    Reads only OME-Zarr metadata, which BrainGlobe downloads with the atlas.
+
+    Parameters
+    ----------
+    atlas:
+        A loaded BrainGlobeAtlas instance.
+    name:
+        Volume name, as in `volume_locations`.
+    level:
+        Pyramid level to describe (0 = full resolution).
+
+    Returns
+    -------
+    dict
+        Keys: name, kind (template, annotation or reference), zarr (absolute
+        path), level (the level's path in the zarr, e.g. ``"s2"``), axes, and
+        voxel_size_mm, shape, extent_mm and origin_mm, all in the order of
+        `axes`. origin_mm is the level's OME-Zarr translation: the position
+        of its first voxel (0 if the level has none).
+
+    """
+    location, file = volume_locations(atlas.metadata)[name]
+    zarr_path = atlas.root_dir / location / file
+    multiscale = _read_multiscale(zarr_path)
+    axes = multiscale["axes"]
+    spatial = [i for i, ax in enumerate(axes) if ax.get("unit")]
+    unit = axes[spatial[0]]["unit"]
+    if unit not in _UM_PER_UNIT:
+        raise ValueError(f"{name}: unsupported unit {unit!r}")
+    mm = _UM_PER_UNIT[unit] / 1000
+    dataset = multiscale["datasets"][level]
+    transforms = {t["type"]: t for t in dataset["coordinateTransformations"]}
+    scale = transforms["scale"]["scale"]
+    translation = transforms.get("translation", {}).get("translation", [0] * len(axes))
+    level_meta = json.loads((zarr_path / dataset["path"] / "zarr.json").read_text())
+    voxel = [round(scale[i] * mm, 9) for i in spatial]
+    shape = [level_meta["shape"][i] for i in spatial]
+    return {
+        "name": name,
+        "kind": name if name in ("template", "annotation") else "reference",
+        "zarr": str(zarr_path),
+        "level": dataset["path"],
+        "axes": [axes[i]["name"] for i in spatial],
+        "voxel_size_mm": voxel,
+        "shape": shape,
+        "extent_mm": [round(n * v, 9) for n, v in zip(shape, voxel, strict=True)],
+        "origin_mm": [round(translation[i] * mm, 9) for i in spatial],
+    }

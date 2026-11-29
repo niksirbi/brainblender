@@ -16,11 +16,12 @@ from brainblender.atlas import (
     load_atlas,
     pyramid_levels,
     resolve_regions,
+    volume_entry,
 )
 from brainblender.mesh import decimate_many, to_trimesh
 from brainblender.mesh import normalize as normalize_mesh
 from brainblender.mesh import smooth as smooth_mesh
-from brainblender.save import save_meshes
+from brainblender.save import save_meshes, write_volumes_manifest
 
 app = typer.Typer()
 
@@ -102,12 +103,26 @@ def fetch_volumes(
             "--level", "-l", help="Finest pyramid level to fetch (0=full resolution)"
         ),
     ] = 0,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Folder to write to [default: $BRAINBLENDER_DATA_DIR/ATLAS]",
+        ),
+    ] = None,
 ) -> None:
-    """Download atlas volumes, from the coarsest level down to --level."""
+    """Download atlas volumes, from the coarsest level down to --level.
+
+    Writes volumes.json, pointing at the volumes in BrainGlobe's cache.
+    """
     atlas = load_atlas(atlas_name)
+    output = output or data_dir() / atlas_name
     names = [n for value in volumes or ["template"] for n in value.split(",") if n]
     available = pyramid_levels(atlas)
-    # Check every volume first, so a bad name or level fails before any download
+    # Check every volume and build its manifest entry first,
+    # so a bad name, level or unit fails before any download
+    entries = []
     for name in names:
         if name not in available:
             raise typer.BadParameter(
@@ -119,9 +134,15 @@ def fetch_volumes(
                 f"{name} has no level {level}; it has 0..{len(available[name]) - 1}",
                 param_hint="--level",
             )
+        try:
+            entries.append(volume_entry(atlas, name, level))
+        except ValueError as e:
+            raise typer.BadParameter(str(e), param_hint="--volumes") from e
     for name in names:
         typer.echo(f"{name}:")
         typer.echo(f"  at {fetch_volume(atlas, name, level)}")
+    write_volumes_manifest(output, atlas_name, atlas.metadata["species"], entries)
+    typer.echo(f"Saved to {output}/")
 
 
 @app.command("fetch-meshes")

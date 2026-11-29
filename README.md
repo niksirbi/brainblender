@@ -207,12 +207,19 @@ uv run brainblender fetch-volumes allen_mouse_50um --volumes template,annotation
 `--volumes` takes the volume names listed by `info` (default: `template`),
 and `--level` applies to every listed volume (default: `0`, full resolution).
 
-The command prints the path to each fetched OME-Zarr file.
-BrainGlobe caches atlas data in `~/.brainglobe/brainglobe-atlasapi/` by default,
-with templates under `templates/` and annotations under `annotation-sets/`,
+The voxel data is downloaded into BrainGlobe's own cache
+(see [Choosing where data goes](#choosing-where-data-goes)), with templates under
+`templates/` and annotations under `annotation-sets/`,
 e.g. `templates/allen_mouse-template/<version>/template.ome.zarr`.
 
-You can load the files from the printed paths using Microscopy Nodes;
+The command also writes a `volumes.json` to a fetch folder, by default
+`$BRAINBLENDER_DATA_DIR/<atlas>/` (the same one [`fetch-meshes`](#working-with-meshes) uses);
+You can override that via `--output`. For each volume, `volumes.json` records
+its OME-Zarr path in BrainGlobe's cache, the `--level` to import,
+and its voxel size, extent and origin in mm. The volumes themselves are not copied.
+As with meshes, each `fetch-volumes` call into the same folder replaces `volumes.json`.
+
+You can load the OME-Zarr files listed in `volumes.json` using Microscopy Nodes;
 see the relevant
 [Microscopy Nodes docs](https://aafkegros.github.io/MicroscopyNodes/latest/tutorials/2_loading_data/).
 
