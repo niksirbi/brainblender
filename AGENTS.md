@@ -20,7 +20,7 @@ brainblender/
   cli.py             # CLI subcommands: info, list-regions, fetch-volumes, fetch-meshes, import-meshes
   atlas.py           # Atlas loading and region selection (explicit + hierarchy)
   mesh.py            # Smoothing, decimation, and normalization (trimesh)
-  save.py            # PLY saving + manifest.json writing
+  save.py            # PLY saving + meshes.json writing
   blender/
     __init__.py
     import_meshes.py # Standalone Blender script (bpy + stdlib only)
@@ -29,8 +29,8 @@ brainblender/
 scenes/<name>/       # One folder per scene workflow
   run.sh             # Fetch meshes (uv/CLI), then launch Blender with scene.py
   scene.py           # Runs inside Blender (bpy); reuses brainblender/blender helpers
-                     # Scene data (meshes/, renders/) lives in $BRAINBLENDER_SCENES_DIR/<name>/
-                     # (default ~/brainblender-scenes; set per machine, see README)
+                     # Scene data (<atlas>/, renders/) lives in $BRAINBLENDER_DATA_DIR/scenes/<name>/
+                     # (default ~/brainblender-data; set per machine, see README)
 pyproject.toml       # Project metadata, dependencies, and tool config
 uv.lock              # Locked dependencies
 .pre-commit-config.yaml  # Pre-commit hook configuration
@@ -42,8 +42,8 @@ uv.lock              # Locked dependencies
 uv run brainblender info <atlas>                     # Print atlas metadata
 uv run brainblender list-regions <atlas> --depth 2   # Show region tree
 uv run brainblender fetch-volumes <atlas> -v template,annotation --level 2  # Download volume levels s<max>..s2
-uv run brainblender fetch-meshes <atlas> --regions root  # Mesh pipeline (--max-faces, --smooth to override defaults)
-uv run brainblender import-meshes ./meshes/  # Open Blender with the meshes (uses $BLENDER)
+uv run brainblender fetch-meshes <atlas> --regions root  # Mesh pipeline, writes $BRAINBLENDER_DATA_DIR/<atlas>/ (meshes.json + meshes/)
+uv run brainblender import-meshes <fetch_dir>  # Open Blender with the meshes (uses $BLENDER)
 uv sync --group dev                   # Install dependencies including dev tools
 uv run pre-commit install             # Set up pre-commit hooks (once after cloning)
 uv run pre-commit run --all-files     # Run all hooks manually

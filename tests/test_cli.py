@@ -18,29 +18,29 @@ runner = CliRunner()
 def test_import_meshes_launches_blender_with_script(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """import-meshes runs $BLENDER with the import script and the meshes folder."""
-    meshes = tmp_path / "meshes"
-    meshes.mkdir()
-    (meshes / "manifest.json").write_text("{}")
+    """import-meshes runs $BLENDER with the import script and the fetch folder."""
+    fetch_dir = tmp_path / "atlas"
+    fetch_dir.mkdir()
+    (fetch_dir / "meshes.json").write_text("{}")
     args_file = tmp_path / "args.txt"
     fake_blender = tmp_path / "fake-blender"
     fake_blender.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {args_file}\n')
     fake_blender.chmod(0o755)
     monkeypatch.setenv("BLENDER", str(fake_blender))
 
-    result = runner.invoke(app, ["import-meshes", str(meshes)])
+    result = runner.invoke(app, ["import-meshes", str(fetch_dir)])
 
     assert result.exit_code == 0, result.output
     assert args_file.read_text().split() == [
         "--python",
         str(IMPORT_SCRIPT),
         "--",
-        str(meshes.resolve()),
+        str(fetch_dir.resolve()),
     ]
 
 
 def test_import_meshes_needs_a_manifest(tmp_path: Path) -> None:
-    """A folder without manifest.json is rejected before Blender starts."""
+    """A folder without meshes.json is rejected before Blender starts."""
     result = runner.invoke(app, ["import-meshes", str(tmp_path)])
     assert result.exit_code != 0
     assert "fetch-meshes" in result.output

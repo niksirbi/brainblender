@@ -25,6 +25,17 @@ from brainblender.save import save_meshes
 app = typer.Typer()
 
 
+def data_dir() -> Path:
+    """Return the folder brainblender saves its own files to.
+
+    Set with the BRAINBLENDER_DATA_DIR environment variable
+    (default ``~/brainblender-data``). BrainGlobe's atlas cache is separate.
+    """
+    return Path(
+        os.environ.get("BRAINBLENDER_DATA_DIR") or "~/brainblender-data"
+    ).expanduser()
+
+
 @app.command()
 def info(
     atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
@@ -161,11 +172,17 @@ def fetch_meshes(
         ),
     ] = 0,
     output: Annotated[
-        Path, typer.Option("--output", "-o", help="Output directory")
-    ] = Path("./meshes"),
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Folder to write to [default: $BRAINBLENDER_DATA_DIR/ATLAS]",
+        ),
+    ] = None,
 ) -> None:
     """Fetch region meshes, decimate and smooth them, and save them as PLY files."""
     atlas = load_atlas(atlas_name)
+    output = output or data_dir() / atlas_name
 
     if regions:
         regions = [r for value in regions for r in value.split(",") if r]
@@ -215,19 +232,17 @@ IMPORT_SCRIPT = Path(__file__).parent / "blender" / "import_meshes.py"
 
 @app.command("import-meshes")
 def import_meshes(
-    meshes_dir: Annotated[
-        Path, typer.Argument(help="Folder written by fetch-meshes")
-    ] = Path("./meshes"),
+    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-meshes")],
 ) -> None:
     """Open Blender with the fetched meshes imported.
 
     Runs the Blender executable named by the BLENDER environment variable,
     or `blender` if it is unset.
     """
-    if not (meshes_dir / "manifest.json").exists():
+    if not (fetch_dir / "meshes.json").exists():
         raise typer.BadParameter(
-            f"no manifest.json in {meshes_dir}; run fetch-meshes first",
-            param_hint="MESHES_DIR",
+            f"no meshes.json in {fetch_dir}; run fetch-meshes first",
+            param_hint="FETCH_DIR",
         )
     blender = os.environ.get("BLENDER") or "blender"
     if shutil.which(blender) is None:
@@ -237,5 +252,5 @@ def import_meshes(
             err=True,
         )
         raise typer.Exit(code=1)
-    args = [blender, "--python", str(IMPORT_SCRIPT), "--", str(meshes_dir.resolve())]
+    args = [blender, "--python", str(IMPORT_SCRIPT), "--", str(fetch_dir.resolve())]
     raise typer.Exit(code=subprocess.run(args).returncode)

@@ -19,12 +19,12 @@ def script_args() -> list[str]:
 
 
 def scene_args() -> tuple[Path, Path]:
-    """Return (meshes_dir, output_png) from the script args."""
+    """Return (fetch_dir, output_png) from the script args."""
     args = script_args()
     if len(args) != 2:
         print(
             "Usage: blender --background --python <scene.py> -- "
-            "<meshes_dir> <output_png>"
+            "<fetch_dir> <output_png>"
         )
         sys.exit(1)
     return Path(args[0]), Path(args[1])

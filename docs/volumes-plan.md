@@ -6,9 +6,10 @@ Delete this file once the work is merged.
 
 ## Mesh pattern to mirror
 
-- `fetch-meshes ATLAS … -o ./meshes` fetches several regions into one folder:
-  PLY files + `manifest.json`.
-- `import-meshes ./meshes` opens Blender with the folder imported
+- `fetch-meshes ATLAS …` fetches several regions into a fetch folder
+  (default `$BRAINBLENDER_DATA_DIR/ATLAS`, override with `-o`):
+  `meshes.json` + PLY files under `meshes/`.
+- `import-meshes FETCH_DIR` opens Blender with the meshes imported
   (via `$BLENDER`, running `brainblender/blender/import_meshes.py`).
 - The manifest is the contract between the two; scenes call the same
   Blender-side `import_meshes()`.
@@ -17,10 +18,10 @@ Delete this file once the work is merged.
 
 | Meshes | Volumes |
 |---|---|
-| `fetch-meshes ATLAS -o ./meshes` | `fetch-volumes ATLAS --level N -o ./volumes` |
+| `fetch-meshes ATLAS [-o FETCH_DIR]` | `fetch-volumes ATLAS --level N [-o FETCH_DIR]` |
 | `--regions HVC,RA` picks the meshes | `--volumes template,annotation` picks the volumes (default: `template`) |
-| `./meshes/manifest.json`, one entry per region | `./volumes/manifest.json`, one entry per volume |
-| `import-meshes ./meshes` | `import-volumes ./volumes` |
+| `FETCH_DIR/meshes.json`, one entry per region | `FETCH_DIR/volumes.json`, one entry per volume |
+| `import-meshes FETCH_DIR` | `import-volumes FETCH_DIR` |
 | `brainblender/blender/import_meshes.py` | `brainblender/blender/import_volumes.py` |
 
 Decisions:
@@ -36,7 +37,13 @@ Decisions:
   downloads every level from the coarsest down to `--level`; the manifest
   records `--level` as the one to import. If a volume lacks that level,
   fetching stops with a clear error.
-- Default output folder is `./volumes`, like `./meshes`.
+- Both fetch commands write to the same fetch folder, default
+  `$BRAINBLENDER_DATA_DIR/ATLAS` (`~/brainblender-data` if unset), so meshes
+  and volumes of one atlas can be combined. Scenes use
+  `$BRAINBLENDER_DATA_DIR/scenes/<scene>/<atlas>/`, with renders in
+  `$BRAINBLENDER_DATA_DIR/scenes/<scene>/renders/`.
+  The fetch folder is a staging area for the next import, not a cache:
+  each fetch replaces its manifest. (Persistent caching stays with BrainGlobe.)
 - The manifest points at the cached OME-Zarrs (it doesn't copy them).
   Top level: atlas name. Per volume: name, kind (template / annotation /
   reference), zarr path, level, voxel size, extent in mm, and for intensity

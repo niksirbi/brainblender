@@ -2,8 +2,8 @@
 
 Brains are rescaled to a similar apparent size and laid out in centred rows.
 
-Run with: blender --background --python scene.py -- <meshes_dir> <output_png> <row>...
-where <meshes_dir> holds one fetch-meshes folder per atlas, and each
+Run with: blender --background --python scene.py -- <data_dir> <output_png> <row>...
+where <data_dir> holds one fetch folder per atlas, and each
 <row> is a space-separated list of atlas names, from the top row down.
 """
 
@@ -154,15 +154,15 @@ if __name__ == "__main__":
     if len(args) < 3:
         print(
             "Usage: blender --background --python scene.py -- "
-            '<meshes_dir> <output_png> "<atlas> <atlas> ..." ...'
+            '<data_dir> <output_png> "<atlas> <atlas> ..." ...'
         )
         sys.exit(1)
-    meshes_dir, output_png = Path(args[0]), Path(args[1])
+    data_dir, output_png = Path(args[0]), Path(args[1])
     rows: list[list[bpy.types.Object]] = []
     for names in args[2:]:
         row: list[bpy.types.Object] = []
         for atlas in names.split():
-            row += import_meshes(meshes_dir / atlas, clear=not (rows or row))
+            row += import_meshes(data_dir / atlas, clear=not (rows or row))
         rows.append(row)
     # One colour per brain, in reading order
     brains = [brain for row in rows for brain in row]
