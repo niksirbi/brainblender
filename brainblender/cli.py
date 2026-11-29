@@ -38,9 +38,11 @@ def info(
     print(f"Resolution: {atlas.resolution} um")
     print(f"Shape:      {atlas.shape} voxels")
     print(f"Regions:    {len(atlas.structures_list)}")
-    print("Available volume levels:")
-    for kind, levels in pyramid_levels(atlas).items():
-        print(f"  {kind + ':':<12}" + ", ".join(f"{p} {s}" for p, s in levels))
+    print("Volumes and their levels:")
+    volumes = pyramid_levels(atlas)
+    width = max(len(name) for name in volumes) + 2
+    for name, levels in volumes.items():
+        print(f"  {name + ':':<{width}}" + ", ".join(f"{p} {s}" for p, s in levels))
 
 
 @app.command()

@@ -169,19 +169,34 @@ def _read_multiscale(zarr_path: Path) -> dict:
     return attrs["ome"]["multiscales"][0]
 
 
-def _template_location(atlas: BrainGlobeAtlas) -> tuple[str, str]:
-    """Return the template's storage location and file name."""
-    location = atlas.metadata["annotation_set"]["template"]["location"][1:]
-    return location, V3_TEMPLATE_NAME
+def volume_locations(metadata: dict) -> dict[str, tuple[str, str]]:
+    """Return the storage location and file name of every volume in an atlas.
 
+    Parameters
+    ----------
+    metadata:
+        Atlas metadata (``BrainGlobeAtlas.metadata``).
 
-def _annotation_location(atlas: BrainGlobeAtlas) -> tuple[str, str]:
-    """Return the annotation's storage location and file name."""
-    return atlas.metadata["annotation_set"]["location"][1:], V3_ANNOTATION_NAME
+    Returns
+    -------
+    dict[str, tuple[str, str]]
+        ``{name: (location, file name)}`` for ``"template"``, ``"annotation"``
+        and each additional reference (by its name), with locations relative
+        to the BrainGlobe directory.
+
+    """
+    annotation_set = metadata["annotation_set"]
+    locations = {
+        "template": (annotation_set["template"]["location"][1:], V3_TEMPLATE_NAME),
+        "annotation": (annotation_set["location"][1:], V3_ANNOTATION_NAME),
+    }
+    for ref in metadata.get("additional_references", []):
+        locations[ref["name"]] = (ref["location"][1:], V3_TEMPLATE_NAME)
+    return locations
 
 
 def pyramid_levels(atlas: BrainGlobeAtlas) -> dict[str, list[tuple[str, str]]]:
-    """Return the template and annotation pyramid levels with their voxel sizes.
+    """Return the pyramid levels of every volume with their voxel sizes.
 
     Parameters
     ----------
@@ -191,16 +206,13 @@ def pyramid_levels(atlas: BrainGlobeAtlas) -> dict[str, list[tuple[str, str]]]:
     Returns
     -------
     dict[str, list[tuple[str, str]]]
-        ``{"template": [...], "annotation": [...]}``, each as returned by
-        `level_resolutions`.
+        ``{volume name: levels}``, keyed as in `volume_locations`, each as
+        returned by `level_resolutions`.
 
     """
     return {
-        kind: level_resolutions(_read_multiscale(atlas.root_dir / loc / name))
-        for kind, (loc, name) in (
-            ("template", _template_location(atlas)),
-            ("annotation", _annotation_location(atlas)),
-        )
+        name: level_resolutions(_read_multiscale(atlas.root_dir / loc / file))
+        for name, (loc, file) in volume_locations(atlas.metadata).items()
     }
 
 
@@ -240,7 +252,7 @@ def fetch_template(atlas: BrainGlobeAtlas, finest: int) -> Path:
         Local path of the template OME-Zarr.
 
     """
-    return _fetch_pyramid(atlas, *_template_location(atlas), finest)
+    return _fetch_pyramid(atlas, *volume_locations(atlas.metadata)["template"], finest)
 
 
 def fetch_annotation(atlas: BrainGlobeAtlas, finest: int) -> Path:
@@ -262,4 +274,6 @@ def fetch_annotation(atlas: BrainGlobeAtlas, finest: int) -> Path:
         Local path of the annotation OME-Zarr.
 
     """
-    return _fetch_pyramid(atlas, *_annotation_location(atlas), finest)
+    return _fetch_pyramid(
+        atlas, *volume_locations(atlas.metadata)["annotation"], finest
+    )

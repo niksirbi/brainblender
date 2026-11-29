@@ -159,7 +159,8 @@ The template and annotation volumes of BrainGlobe atlases are
 stored as OME-Zarr volumes in
 [multi-scale pyramids](https://ome-zarr.readthedocs.io/en/stable/explanation/multiscale_pyramids.html),
 where `s0` is the full-resolution level, and `s1`, `s2`, etc. are downsampled levels.
-`brainblender info <atlas>` lists the available levels and their voxel sizes.
+Some atlases also come with additional reference images (e.g. other imaging modalities), stored the same way.
+`brainblender info <atlas>` lists all volumes by name, with their levels and voxel sizes.
 
 Before you can import a volume into Blender with [Microscopy Nodes](https://extensions.blender.org/add-ons/microscopynodes/),
 you need to fetch the appropriate OME-Zarr file metadata **and**
