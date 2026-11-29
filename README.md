@@ -167,15 +167,18 @@ you need to fetch the appropriate OME-Zarr file metadata **and**
 pre-download the voxel data at your desired resolutions. That second step is crucial;
 otherwise Microscopy Nodes will show an empty volume.
 
-The `fetch-template` and `fetch-annotation` commands are designed to do
-exactly that. For example, to fetch the Allen mouse template and annotation volumes, starting from the coarsest available level down to (and including) level 2 (50 µm resolution):
+The `fetch-volumes` command is designed to do exactly that.
+For example, to fetch the Allen mouse template and annotation volumes,
+starting from the coarsest available level down to (and including) level 2 (50 µm resolution):
 
 ```bash
-uv run brainblender fetch-template allen_mouse_50um --finest 2
-uv run brainblender fetch-annotation allen_mouse_50um --finest 2
+uv run brainblender fetch-volumes allen_mouse_50um --volumes template,annotation --level 2
 ```
 
-Each command prints the path to the fetched OME-Zarr file.
+`--volumes` takes the volume names listed by `info` (default: `template`),
+and `--level` applies to every listed volume (default: `0`, full resolution).
+
+The command prints the path to each fetched OME-Zarr file.
 BrainGlobe caches atlas data in `~/.brainglobe/brainglobe-atlasapi/` by default,
 with templates under `templates/` and annotations under `annotation-sets/`,
 e.g. `templates/allen_mouse-template/<version>/template.ome.zarr`.

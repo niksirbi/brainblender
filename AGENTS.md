@@ -17,7 +17,7 @@
 ```
 brainblender/
   __init__.py        # Package init
-  cli.py             # CLI subcommands: info, list-regions, fetch-template, fetch-annotation, fetch-meshes, import-meshes
+  cli.py             # CLI subcommands: info, list-regions, fetch-volumes, fetch-meshes, import-meshes
   atlas.py           # Atlas loading and region selection (explicit + hierarchy)
   mesh.py            # Smoothing, decimation, and normalization (trimesh)
   save.py            # PLY saving + manifest.json writing
@@ -41,8 +41,7 @@ uv.lock              # Locked dependencies
 ```bash
 uv run brainblender info <atlas>                     # Print atlas metadata
 uv run brainblender list-regions <atlas> --depth 2   # Show region tree
-uv run brainblender fetch-template <atlas> --finest 2  # Download template levels s<max>..s2
-uv run brainblender fetch-annotation <atlas> --finest 2  # Same for the annotation (label) volume
+uv run brainblender fetch-volumes <atlas> -v template,annotation --level 2  # Download volume levels s<max>..s2
 uv run brainblender fetch-meshes <atlas> --regions root  # Mesh pipeline (--max-faces, --smooth to override defaults)
 uv run brainblender import-meshes ./meshes/  # Open Blender with the meshes (uses $BLENDER)
 uv sync --group dev                   # Install dependencies including dev tools

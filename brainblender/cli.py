@@ -3,17 +3,15 @@
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 
 import trimesh
 import typer
-from brainglobe_atlasapi import BrainGlobeAtlas
 
 from brainblender.atlas import (
-    fetch_annotation,
-    fetch_template,
+    fetch_volume,
     get_region_metadata,
     load_atlas,
     pyramid_levels,
@@ -76,39 +74,43 @@ def list_regions(
     _print_tree(atlas.structures[children_of]["id"], 0)
 
 
-FinestOption = Annotated[
-    int,
-    typer.Option(help="Finest pyramid level to fetch (0=full resolution; see `info`)"),
-]
-
-
-def _fetch(
-    fetch: Callable[[BrainGlobeAtlas, int], Path], atlas_name: str, finest: int
-) -> Path:
-    """Run a pyramid fetcher, reporting a bad level as a CLI error."""
+@app.command("fetch-volumes")
+def fetch_volumes(
+    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
+    volumes: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--volumes",
+            "-v",
+            help="Volumes to fetch (comma-separated or repeated; see `info`)",
+        ),
+    ] = None,
+    level: Annotated[
+        int,
+        typer.Option(
+            "--level", "-l", help="Finest pyramid level to fetch (0=full resolution)"
+        ),
+    ] = 0,
+) -> None:
+    """Download atlas volumes, from the coarsest level down to --level."""
     atlas = load_atlas(atlas_name)
-    try:
-        return fetch(atlas, finest)
-    except ValueError as e:
-        raise typer.BadParameter(str(e), param_hint="--finest") from e
-
-
-@app.command("fetch-template")
-def fetch_template_cmd(
-    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
-    finest: FinestOption = 0,
-) -> None:
-    """Download the template volume up to the specified resolution level."""
-    typer.echo(f"Template at {_fetch(fetch_template, atlas_name, finest)}")
-
-
-@app.command("fetch-annotation")
-def fetch_annotation_cmd(
-    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
-    finest: FinestOption = 0,
-) -> None:
-    """Download the annotation (label) volume up to the specified resolution level."""
-    typer.echo(f"Annotation at {_fetch(fetch_annotation, atlas_name, finest)}")
+    names = [n for value in volumes or ["template"] for n in value.split(",") if n]
+    available = pyramid_levels(atlas)
+    # Check every volume first, so a bad name or level fails before any download
+    for name in names:
+        if name not in available:
+            raise typer.BadParameter(
+                f"no volume {name!r}; available: {', '.join(available)}",
+                param_hint="--volumes",
+            )
+        if not 0 <= level < len(available[name]):
+            raise typer.BadParameter(
+                f"{name} has no level {level}; it has 0..{len(available[name]) - 1}",
+                param_hint="--level",
+            )
+    for name in names:
+        typer.echo(f"{name}:")
+        typer.echo(f"  at {fetch_volume(atlas, name, level)}")
 
 
 @app.command("fetch-meshes")

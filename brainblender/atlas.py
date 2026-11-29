@@ -216,64 +216,36 @@ def pyramid_levels(atlas: BrainGlobeAtlas) -> dict[str, list[tuple[str, str]]]:
     }
 
 
-def _fetch_pyramid(
-    atlas: BrainGlobeAtlas, location: str, name: str, finest: int
-) -> Path:
-    """Download OME-Zarr pyramid levels from the coarsest down to `finest`.
+def fetch_volume(atlas: BrainGlobeAtlas, name: str, level: int) -> Path:
+    """Download a volume's pyramid levels from the coarsest down to `level`.
 
     Levels already on disk are skipped.
+
+    Parameters
+    ----------
+    atlas:
+        A loaded BrainGlobeAtlas instance.
+    name:
+        Volume name, as returned by ``volume_locations`` (e.g. ``"template"``,
+        ``"annotation"``, or an additional reference).
+    level:
+        Finest pyramid level to download (0 = full resolution).
+
+    Returns
+    -------
+    Path
+        Local path of the volume's OME-Zarr.
+
     """
-    zarr_path = atlas.root_dir / location / name
+    location, file = volume_locations(atlas.metadata)[name]
+    zarr_path = atlas.root_dir / location / file
     levels = level_resolutions(_read_multiscale(zarr_path))
-    for level in levels_to_fetch(len(levels), finest):
-        path, size = levels[level]
+    for i in levels_to_fetch(len(levels), level):
+        path, size = levels[i]
         if (zarr_path / path / "c").exists():  # same check the atlas API uses
             print(f"  {path} ({size}): already downloaded")
             continue
         print(f"  {path} ({size}): downloading...")
-        remote = remote_url_s3.format(f"{location}/{name}/{path}/")
+        remote = remote_url_s3.format(f"{location}/{file}/{path}/")
         atlas.fs.get(remote, str(zarr_path / path), recursive=True)
     return zarr_path
-
-
-def fetch_template(atlas: BrainGlobeAtlas, finest: int) -> Path:
-    """Download template pyramid levels from the coarsest down to `finest`.
-
-    Parameters
-    ----------
-    atlas:
-        A loaded BrainGlobeAtlas instance.
-    finest:
-        Finest pyramid level to download (0 = full resolution).
-
-    Returns
-    -------
-    Path
-        Local path of the template OME-Zarr.
-
-    """
-    return _fetch_pyramid(atlas, *volume_locations(atlas.metadata)["template"], finest)
-
-
-def fetch_annotation(atlas: BrainGlobeAtlas, finest: int) -> Path:
-    """Download annotation pyramid levels from the coarsest down to `finest`.
-
-    This is the label volume (one structure ID per voxel) that
-    `atlas.annotation` reads.
-
-    Parameters
-    ----------
-    atlas:
-        A loaded BrainGlobeAtlas instance.
-    finest:
-        Finest pyramid level to download (0 = full resolution).
-
-    Returns
-    -------
-    Path
-        Local path of the annotation OME-Zarr.
-
-    """
-    return _fetch_pyramid(
-        atlas, *volume_locations(atlas.metadata)["annotation"], finest
-    )
