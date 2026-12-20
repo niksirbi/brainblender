@@ -21,6 +21,7 @@ brainblender/
   atlas.py           # Atlas loading and region selection (explicit + hierarchy)
   mesh.py            # Smoothing, decimation, and normalization (trimesh)
   save.py            # PLY saving + meshes.json and volumes.json writing
+  volume.py          # Volume display defaults (contrast window, opacity floor)
   blender/
     __init__.py
     import_meshes.py # Standalone Blender script (bpy + stdlib only)
