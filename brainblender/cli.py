@@ -258,21 +258,20 @@ def fetch_meshes(
     typer.echo(f"Saved to {output}/")
 
 
-IMPORT_SCRIPT = Path(__file__).parent / "blender" / "import_meshes.py"
+BLENDER_SCRIPTS = Path(__file__).parent / "blender"
+IMPORT_MESHES_SCRIPT = BLENDER_SCRIPTS / "import_meshes.py"
+IMPORT_VOLUMES_SCRIPT = BLENDER_SCRIPTS / "import_volumes.py"
 
 
-@app.command("import-meshes")
-def import_meshes(
-    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-meshes")],
-) -> None:
-    """Open Blender with the fetched meshes imported.
+def _open_blender(script: Path, fetch_dir: Path, manifest: str, fetcher: str) -> None:
+    """Run `script` in Blender on `fetch_dir`, which must hold `manifest`.
 
     Runs the Blender executable named by the BLENDER environment variable,
-    or `blender` if it is unset.
+    or `blender` if it is unset, and exits with Blender's return code.
     """
-    if not (fetch_dir / "meshes.json").exists():
+    if not (fetch_dir / manifest).exists():
         raise typer.BadParameter(
-            f"no meshes.json in {fetch_dir}; run fetch-meshes first",
+            f"no {manifest} in {fetch_dir}; run {fetcher} first",
             param_hint="FETCH_DIR",
         )
     blender = os.environ.get("BLENDER") or "blender"
@@ -283,5 +282,21 @@ def import_meshes(
             err=True,
         )
         raise typer.Exit(code=1)
-    args = [blender, "--python", str(IMPORT_SCRIPT), "--", str(fetch_dir.resolve())]
+    args = [blender, "--python", str(script), "--", str(fetch_dir.resolve())]
     raise typer.Exit(code=subprocess.run(args).returncode)
+
+
+@app.command("import-meshes")
+def import_meshes(
+    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-meshes")],
+) -> None:
+    """Open Blender with the fetched meshes imported."""
+    _open_blender(IMPORT_MESHES_SCRIPT, fetch_dir, "meshes.json", "fetch-meshes")
+
+
+@app.command("import-volumes")
+def import_volumes(
+    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-volumes")],
+) -> None:
+    """Open Blender with the fetched volumes imported."""
+    _open_blender(IMPORT_VOLUMES_SCRIPT, fetch_dir, "volumes.json", "fetch-volumes")

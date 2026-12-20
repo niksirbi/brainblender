@@ -12,40 +12,59 @@ from typer.testing import CliRunner
 
 from brainblender import cli
 from brainblender.atlas import volume_locations
-from brainblender.cli import IMPORT_SCRIPT, app
+from brainblender.cli import IMPORT_MESHES_SCRIPT, IMPORT_VOLUMES_SCRIPT, app
 
 runner = CliRunner()
 
 
-def test_import_meshes_launches_blender_with_script(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+IMPORT_COMMANDS = pytest.mark.parametrize(
+    ("command", "manifest", "script", "fetcher"),
+    [
+        ("import-meshes", "meshes.json", IMPORT_MESHES_SCRIPT, "fetch-meshes"),
+        ("import-volumes", "volumes.json", IMPORT_VOLUMES_SCRIPT, "fetch-volumes"),
+    ],
+)
+
+
+@IMPORT_COMMANDS
+def test_import_launches_blender_with_script(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    manifest: str,
+    script: Path,
+    fetcher: str,
 ) -> None:
-    """import-meshes runs $BLENDER with the import script and the fetch folder."""
+    """Import commands run $BLENDER with their script and the fetch folder."""
     fetch_dir = tmp_path / "atlas"
     fetch_dir.mkdir()
-    (fetch_dir / "meshes.json").write_text("{}")
+    (fetch_dir / manifest).write_text("{}")
     args_file = tmp_path / "args.txt"
     fake_blender = tmp_path / "fake-blender"
     fake_blender.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {args_file}\n')
     fake_blender.chmod(0o755)
     monkeypatch.setenv("BLENDER", str(fake_blender))
 
-    result = runner.invoke(app, ["import-meshes", str(fetch_dir)])
+    result = runner.invoke(app, [command, str(fetch_dir)])
 
     assert result.exit_code == 0, result.output
+    assert script.exists()
     assert args_file.read_text().split() == [
         "--python",
-        str(IMPORT_SCRIPT),
+        str(script),
         "--",
         str(fetch_dir.resolve()),
     ]
 
 
-def test_import_meshes_needs_a_manifest(tmp_path: Path) -> None:
-    """A folder without meshes.json is rejected before Blender starts."""
-    result = runner.invoke(app, ["import-meshes", str(tmp_path)])
+@IMPORT_COMMANDS
+def test_import_needs_a_manifest(
+    tmp_path: Path, command: str, manifest: str, script: Path, fetcher: str
+) -> None:
+    """A folder without the manifest is rejected before Blender starts."""
+    result = runner.invoke(app, [command, str(tmp_path)])
     assert result.exit_code != 0
-    assert "fetch-meshes" in result.output
+    assert fetcher in result.output
 
 
 def fake_atlas(root: Path, n_levels: int, unit: str = "micrometer") -> SimpleNamespace:

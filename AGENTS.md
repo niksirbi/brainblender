@@ -17,7 +17,7 @@
 ```
 brainblender/
   __init__.py        # Package init
-  cli.py             # CLI subcommands: info, list-regions, fetch-volumes, fetch-meshes, import-meshes
+  cli.py             # CLI subcommands: info, list-regions, fetch-volumes, fetch-meshes, import-meshes, import-volumes
   atlas.py           # Atlas loading and region selection (explicit + hierarchy)
   mesh.py            # Smoothing, decimation, and normalization (trimesh)
   save.py            # PLY saving + meshes.json and volumes.json writing
@@ -25,6 +25,7 @@ brainblender/
   blender/
     __init__.py
     import_meshes.py # Standalone Blender script (bpy + stdlib only)
+    import_volumes.py # Standalone Blender script for volumes.json (loading in progress)
     scene_setup.py   # Shared scene helpers: directions, camera, light, render
     palette.py       # Named colours shared across scenes
 scenes/<name>/       # One folder per scene workflow
