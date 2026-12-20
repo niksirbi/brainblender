@@ -22,6 +22,7 @@ from brainblender.mesh import decimate_many, to_trimesh
 from brainblender.mesh import normalize as normalize_mesh
 from brainblender.mesh import smooth as smooth_mesh
 from brainblender.save import save_meshes, write_volumes_manifest
+from brainblender.volume import volume_window
 
 app = typer.Typer()
 
@@ -114,7 +115,8 @@ def fetch_volumes(
 ) -> None:
     """Download atlas volumes, from the coarsest level down to --level.
 
-    Writes volumes.json, pointing at the volumes in BrainGlobe's cache.
+    Writes volumes.json, pointing at the volumes in BrainGlobe's cache, with a
+    default contrast window and opacity floor for templates and references.
     """
     atlas = load_atlas(atlas_name)
     output = output or data_dir() / atlas_name
@@ -138,9 +140,17 @@ def fetch_volumes(
             entries.append(volume_entry(atlas, name, level))
         except ValueError as e:
             raise typer.BadParameter(str(e), param_hint="--volumes") from e
-    for name in names:
+    for name, entry in zip(names, entries, strict=True):
         typer.echo(f"{name}:")
-        typer.echo(f"  at {fetch_volume(atlas, name, level)}")
+        zarr_path = fetch_volume(atlas, name, level)
+        typer.echo(f"  at {zarr_path}")
+        if entry["kind"] != "annotation":
+            fetched = [path for path, _ in available[name][level:]]  # finest first
+            try:
+                entry.update(volume_window(zarr_path, fetched))
+            except ValueError as e:
+                typer.echo(f"{name}: {e}", err=True)
+                raise typer.Exit(code=1) from e
     write_volumes_manifest(output, atlas_name, atlas.metadata["species"], entries)
     typer.echo(f"Saved to {output}/")
 

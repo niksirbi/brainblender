@@ -217,6 +217,8 @@ The command also writes a `volumes.json` to a fetch folder, by default
 You can override that via `--output`. For each volume, `volumes.json` records
 its OME-Zarr path in BrainGlobe's cache, the `--level` to import,
 and its voxel size, extent and origin in mm. The volumes themselves are not copied.
+For templates and additional references, it also records a default contrast `window`
+and opacity `floor` (see `brainblender/volume.py`).
 As with meshes, each `fetch-volumes` call into the same folder replaces `volumes.json`.
 
 You can load the OME-Zarr files listed in `volumes.json` using Microscopy Nodes;
