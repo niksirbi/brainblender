@@ -47,12 +47,20 @@ Decisions:
 - The manifest points at the cached OME-Zarrs (it doesn't copy them).
   Top level: atlas name and species. Per volume: name, kind (template /
   annotation / reference), zarr path, level, axes, voxel size, shape, extent
-  and origin in mm, and (from commit 5) for intensity images (template,
-  references) the default contrast window and opacity floor.
+  and origin in mm, and for intensity images (template, references) the
+  default contrast window, opacity floor and `window_level`.
   This replaces PR #5's `prepare-volume` command and `volume.json`.
+- The contrast defaults need voxel data, so they are computed after the
+  download, from the finest fetched level with at most `MAX_WINDOW_VOXELS`
+  (256³) voxels, or the coarsest if none is that small. On the Allen mouse
+  template, coarser levels give the same window to within ~1-3%; the level
+  used is recorded as `window_level`.
 - `import-volumes` loads intensity volumes with Microscopy Nodes and places
   them in mesh space (mm, centred, X right, Y anterior, Z superior), so meshes
   and volumes can be combined in one scene.
+- Microscopy Nodes uses the x spacing for y too, so `import-volumes` (not
+  `fetch-volumes`) rejects volumes whose y and x spacing differ. Fetching stays
+  general: e.g. the fly template (0.519 x 1 x 0.519 µm) can still be fetched.
 - Annotation *import* (Microscopy Nodes label volumes) is out of scope for now:
   `import-volumes` skips annotation entries with a message. Annotations can
   still be fetched, and the manifest format already covers them.
@@ -74,18 +82,22 @@ Done:
    `$BRAINBLENDER_DATA_DIR/scenes/<scene>/`. Replaces `BRAINBLENDER_SCENES_DIR`.
 4. `fetch-volumes` writes `volumes.json` to the same fetch folder: per volume,
    name, kind, zarr path, level, axes, voxel size, shape, extent and origin in mm.
+5. Contrast defaults, in two commits:
+   - 5a: port `default_window` (with its empty-volume error) to
+     `brainblender/volume.py`, with its tests.
+   - 5b: `fetch-volumes` adds `window`, `floor` and `window_level` to template /
+     reference entries (`volume_window`, voxel cap); `zarr` is a direct
+     dependency.
 
 Next:
 
-5. **Contrast defaults.** Port `brainblender/volume.py` (`default_window`,
-   unequal y/x spacing check, empty-volume error), `tests/synthetic.py` and
-   `tests/test_volume.py`; add `zarr` as a direct dependency. Add the default
-   contrast window and opacity floor to template / reference entries.
 6. **Import side.** `import-volumes FETCH_DIR` plus
    `brainblender/blender/import_volumes.py`, built from
    `brainblender/blender/volume_setup.py` (load, pose like meshes, look).
    Port `tests/test_volume_scene.py` (headless Blender; skips without
-   Microscopy Nodes). Decide here whether placement needs `origin_mm`.
+   Microscopy Nodes) and `tests/synthetic.py` (OME-Zarr writer), if it still
+   needs it. Reject volumes with unequal y/x spacing. Decide here whether
+   placement needs `origin_mm`.
 7. **Template-cut scene.** Port `brainblender/blender/cut.py` + `tests/test_cut.py`
    and `scenes/allen-mouse-template-cut/`, rebuilt on `import_volumes()`.
 8. **Smaller, independent items** (any order):
@@ -102,5 +114,3 @@ Dropped: PR #5's design doc under `docs/superpowers/specs/`.
 - Single cut plane only.
 - Cut settings are validated only after the Microscopy Nodes load.
 - Microscopy Nodes' slice-cube mode isn't forced to "shader".
-- Computing the default window reads the whole level into memory
-  (a lot for 10 µm `s0`).
