@@ -30,6 +30,23 @@ _TESTED_NOTE = (
 _MICROSCOPY_NODES_TO_MESH = Matrix(
     ((-1, 0, 0, 0), (0, 0, -1, 0), (0, -1, 0, 0), (0, 0, 0, 1))
 )
+# Volume density per Blender unit (1 unit = 1 mm): opaque within about a voxel,
+# so a cut face reads as a flat section.
+ALPHA_MULTIPLIER = 100.0
+# 0 = pure emission (no absorption: glows through and blows out),
+# 1 = pure scattering (dim and flat).
+EMISSION_SCATTERING = 0.3
+# Opacity ramps up from 0 at the floor to
+# near-opaque at floor + this (normalized intensity).
+EDGE_SOFTNESS = 0.1
+
+
+def _require(collection: Any, name: str, kind: str) -> Any:
+    """Look up a Microscopy Nodes item by name, failing clearly if it's gone."""
+    item = collection.get(name)
+    if item is None:
+        raise RuntimeError(f"Microscopy Nodes {kind} '{name}' not found {_TESTED_NOTE}")
+    return item
 
 
 def _microscopy_nodes_preferences() -> Any:
@@ -121,12 +138,70 @@ def pose_like_meshes(holder: bpy.types.Object, extent_mm: list[float]) -> None:
     )
 
 
+def apply_look(holder: bpy.types.Object, window: list[float], floor: float) -> None:
+    """Shade a volume black to white over its contrast window.
+
+    Voxels below the opacity floor are transparent; opacity ramps up over
+    `EDGE_SOFTNESS` above it, then stays nearly constant.
+
+    Parameters
+    ----------
+    holder
+        Microscopy Nodes holder object, as returned by `load_volume`.
+    window
+        Contrast window ``[lo, hi]`` in normalized intensity, as in volumes.json.
+    floor
+        Opacity floor in normalized intensity, as in volumes.json.
+
+    Raises
+    ------
+    RuntimeError
+        If the nodes Microscopy Nodes creates are not found.
+
+    """
+    volume = next((c for c in holder.children if c.type == "VOLUME"), None)
+    if volume is None:
+        raise RuntimeError(f"No volume object under {holder.name} {_TESTED_NOTE}")
+
+    # Set the minimum intensity to 0, so our contrast window and opacity
+    # floor apply as expected.
+    modifier = _require(volume.modifiers, "[Microscopy Nodes volume]", "modifier")
+    importer = _require(modifier.node_group.nodes, "IMPORT_ch_id0", "node")
+    _require(importer.inputs, "VDB Minimum", "input").default_value = 0.0
+
+    nodes = volume.material_slots[0].material.node_tree.nodes
+    lut = _require(nodes, "[color_lut_ch_id0]", "node").color_ramp.elements
+    while len(lut) > 1:
+        lut.remove(lut[-1])
+    lut[0].position, lut[0].color = 0.0, (0.0, 0.0, 0.0, 1.0)
+    lut.new(1.0).color = (1.0, 1.0, 1.0, 1.0)
+
+    contrast = _require(nodes, "[contrast_limits_ch_id0]", "node").color_ramp.elements
+    contrast[0].position, contrast[1].position = window
+    # Opacity stays below 1: Microscopy Nodes drops voxels whose alpha is exactly 1.
+    alpha = _require(nodes, "[alpha_limits_ch_id0]", "node").color_ramp.elements
+    while len(alpha) > 2:
+        alpha.remove(alpha[-1])
+    alpha[0].position, alpha[0].color = floor, (0.0, 0.0, 0.0, 0.0)
+    alpha[1].position, alpha[1].color = 1.0, (0.0, 0.0, 0.0, 0.99)
+    alpha.new(min(floor + EDGE_SOFTNESS, 0.999)).color = (0.0, 0.0, 0.0, 0.98)
+
+    transparency = _require(nodes, "[volume_alpha_ch_id0]", "node").inputs
+    _require(transparency, "Alpha Mode", "input").default_value = "Linear Alpha"
+    _require(transparency, "Alpha Multiplier", "input").default_value = ALPHA_MULTIPLIER
+    shading = _require(nodes, "[microscopy_shading_ch_id0]", "node").inputs
+    _require(
+        shading, "Emission / Scattering", "input"
+    ).default_value = EMISSION_SCATTERING
+
+
 def import_volumes(
     fetch_dir: Path, clear: bool = True, cache_dir: Path | None = None
 ) -> list[bpy.types.Object]:
     """Import the intensity volumes listed in a fetch folder's volumes.json.
 
-    Annotations are skipped: importing them is not supported yet.
+    Each is placed like the meshes and shaded over its contrast window (see
+    `apply_look`). Annotations are skipped: importing them is not supported yet.
 
     Parameters
     ----------
@@ -163,15 +238,16 @@ def import_volumes(
             raise ValueError(f"{name}: expected axes z, y, x, got {volume['axes']}")
         holder = load_volume(Path(volume["zarr"]), volume["level"], cache_dir)
         holder.name = name
-        loaded.append((holder, volume["extent_mm"]))
+        loaded.append((holder, volume))
 
     # Microscopy Nodes resets the scale to "auto" when loading into a scene
     # without volumes, and its update callback re-places every holder; so set
     # the scale (1 Blender unit = 1 mm, as for meshes) once all are loaded,
     # then pose them.
     bpy.context.scene.MiN_import_scale = "MILLIMETER_SCALE"
-    for holder, extent_mm in loaded:
-        pose_like_meshes(holder, extent_mm)
+    for holder, volume in loaded:
+        pose_like_meshes(holder, volume["extent_mm"])
+        apply_look(holder, volume["window"], volume["floor"])
 
     frame_viewport()
     print(f"Imported {len(loaded)} volumes from '{manifest['atlas']}'")

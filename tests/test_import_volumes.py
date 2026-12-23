@@ -1,7 +1,7 @@
 """Headless Blender test of import_volumes on synthetic OME-Zarrs.
 
 Needs Blender with the Microscopy Nodes extension; skipped otherwise. Catches
-Microscopy Nodes changes that break loading or placement.
+Microscopy Nodes changes that break loading, placement or the look.
 """
 
 import json
@@ -45,12 +45,17 @@ pytestmark = pytest.mark.skipif(
 SHAPE = (40, 30, 20)
 VOXEL_UM = 100
 BLOB = (slice(5, 13), slice(4, 10), slice(2, 6))
-# Between background (0) and the blob, after Microscopy Nodes rescales intensities
-BLOB_THRESHOLD = 0.05
+BLOB_VALUE = 1000
+# Halfway between background (0) and the blob (about 1, normalized)
+BLOB_THRESHOLD = 0.5
+# Different per volume, so one volume's look applied to another shows
+LOOKS = {"template": ([0.2, 0.7], 0.1), "ref": ([0.3, 0.8], 0.15)}
 
 # Reports, per holder: its name, the world position of its first voxel, the
-# world bounds of its slice cube (which spans the volume's extent), and the
-# world bounds of the blob, meshed from the loaded volume by Volume to Mesh.
+# world bounds of its slice cube (which spans the volume's extent), the
+# world bounds of the blob, meshed from the loaded volume by Volume to Mesh,
+# the blob's intensity as Microscopy Nodes normalizes it, and the positions
+# of the contrast and opacity ramps.
 REPORT = """
 import json, sys
 from pathlib import Path
@@ -74,18 +79,32 @@ for holder in import_volumes(Path({fetch_dir!r}), cache_dir=Path({cache_dir!r}))
         bpy.context.evaluated_depsgraph_get()
     ).data.grids[0].name
     meshed = blob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    importer = volume.modifiers["[Microscopy Nodes volume]"].node_group.nodes[
+        "IMPORT_ch_id0"
+    ].inputs
+    lo, hi, original_max = (
+        importer[k].default_value
+        for k in ("VDB Minimum", "VDB Maximum", "Original Maximum")
+    )
+    nodes = volume.material_slots[0].material.node_tree.nodes
+    ramp = lambda name: [e.position for e in nodes[name].color_ramp.elements]
     report.append({{
         "name": holder.name,
         "first_voxel": list(volume.matrix_world @ Vector((0, 0, 0))),
         "bounds": bounds([cube.matrix_world @ Vector(c) for c in cube.bound_box]),
         "blob": bounds([blob.matrix_world @ v.co for v in meshed.vertices]),
+        "blob_normalized": (
+            ({blob_value} / original_max - lo) / (hi + 1 / original_max - lo)
+        ),
+        "contrast": ramp("[contrast_limits_ch_id0]"),
+        "alpha": ramp("[alpha_limits_ch_id0]"),
     }})
 Path({out!r}).write_text(json.dumps(report))
 """
 
 
 def _entry(name: str, kind: str, zarr_path: Path) -> dict:
-    return {
+    entry = {
         "name": name,
         "kind": kind,
         "zarr": str(zarr_path),
@@ -93,6 +112,9 @@ def _entry(name: str, kind: str, zarr_path: Path) -> dict:
         "axes": ["z", "y", "x"],
         "extent_mm": [n * VOXEL_UM / 1000 for n in SHAPE],
     }
+    if name in LOOKS:
+        entry["window"], entry["floor"] = LOOKS[name]
+    return entry
 
 
 def _blob_like_a_mesh() -> np.ndarray:
@@ -107,16 +129,20 @@ def _blob_like_a_mesh() -> np.ndarray:
     return normalize(box, (VOXEL_UM,) * 3, SHAPE).bounds
 
 
-def test_import_volumes_places_volumes_like_meshes(tmp_path: Path) -> None:
-    """Intensity volumes land in mesh space, aligned with meshes; annotations skipped.
+def test_import_volumes_places_and_shades_volumes(tmp_path: Path) -> None:
+    """Intensity volumes land in mesh space with their look; annotations skipped.
 
     Each volume must span ± half its extent along X (LR), Y (AP) and Z (SI),
     with its first voxel (the right, superior, anterior corner) at +X, +Y, +Z,
     and its blob where `mesh.normalize` puts the same voxels. With
     `test_normalize_maps_asr_to_mesh_space`, this catches a flip in either.
+
+    Its window and floor must reach the shader, and Microscopy Nodes must
+    normalize intensities as volumes.json does (value / (max + 1)), even with
+    no intensities between background and the blob.
     """
     data = np.zeros(SHAPE, dtype=np.uint16)
-    data[BLOB] = 1000
+    data[BLOB] = BLOB_VALUE
     template = write_ome_zarr(tmp_path / "template.ome.zarr", data, 0.1, levels=1)
     ref = write_ome_zarr(tmp_path / "ref.ome.zarr", data, 0.1, levels=1)
     fetch_dir = tmp_path / "fetch"
@@ -138,6 +164,7 @@ def test_import_volumes_places_volumes_like_meshes(tmp_path: Path) -> None:
         cache_dir=str(tmp_path / "cache"),
         out=str(out),
         threshold=BLOB_THRESHOLD,
+        blob_value=BLOB_VALUE,
     )
 
     subprocess.run(
@@ -160,4 +187,11 @@ def test_import_volumes_places_volumes_like_meshes(tmp_path: Path) -> None:
         assert blob.mean(axis=0) == pytest.approx(expected_blob.mean(axis=0), abs=0.02)
         size = np.ptp(blob, axis=0)
         assert size == pytest.approx(np.ptp(expected_blob, axis=0), abs=0.09)
+        # Within a few intensity units of value / (max + 1)
+        assert r["blob_normalized"] == pytest.approx(
+            BLOB_VALUE / (BLOB_VALUE + 1), abs=3 / BLOB_VALUE
+        )
+        window, floor = LOOKS[r["name"]]
+        assert r["contrast"] == pytest.approx(window)
+        assert r["alpha"][0] == pytest.approx(floor)
     assert list((tmp_path / "cache").rglob("*.vdb"))

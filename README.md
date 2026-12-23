@@ -230,7 +230,8 @@ uv run brainblender import-volumes ~/brainblender-data/allen_mouse_50um
 This loads each template and reference listed in `volumes.json` with Microscopy Nodes,
 at the fetched level, and places it in the same space as the meshes
 (1 Blender unit = 1 mm, centred on the atlas), so the two can be combined.
-Annotations are skipped for now.
+Each volume is shaded black to white over its contrast `window`, and is
+transparent below its opacity `floor`. Annotations are skipped for now.
 
 ## Scenes
 
