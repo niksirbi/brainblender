@@ -5,9 +5,7 @@ set -euo pipefail
 SCENE_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$SCENE_DIR/../.."
 
-# Meshes and renders live outside the repo, in a per-machine folder (see README)
-DATA_DIR=${BRAINBLENDER_SCENES_DIR:-$HOME/brainblender-scenes}/$(basename "$SCENE_DIR")
-MESHES_DIR=$DATA_DIR/meshes
+DATA_DIR=${BRAINBLENDER_DATA_DIR:-$HOME/brainblender-data}/scenes/$(basename "$SCENE_DIR")
 RENDER_PNG=$DATA_DIR/renders/banner.png
 
 BLENDER=${BLENDER:-blender}
@@ -29,10 +27,10 @@ for row in "${ROWS[@]}"; do
     for atlas in $row; do
         uv run --project "$REPO_ROOT" brainblender fetch-meshes "$atlas" \
             --regions root \
-            --output "$MESHES_DIR/$atlas"
+            --output "$DATA_DIR/$atlas"
     done
 done
 
 "$BLENDER" --background \
     --python "$SCENE_DIR/scene.py" \
-    -- "$MESHES_DIR" "$RENDER_PNG" "${ROWS[@]}"
+    -- "$DATA_DIR" "$RENDER_PNG" "${ROWS[@]}"

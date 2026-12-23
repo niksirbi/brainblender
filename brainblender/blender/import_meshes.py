@@ -1,6 +1,6 @@
 """Import brainblender meshes into Blender.
 
-Run with: blender --python import_meshes.py -- <meshes_dir>
+Run with: blender --python import_meshes.py -- <fetch_dir>
 """
 
 import json
@@ -15,7 +15,21 @@ SHARP_EDGE_ANGLE = math.radians(30)
 
 
 def create_material(name: str, color_rgb: list[int]) -> bpy.types.Material:
-    """Create a Blender material with the given RGB color."""
+    """Create a Blender material with the given RGB color.
+
+    Parameters
+    ----------
+    name
+        Name of the material.
+    color_rgb
+        Base color as 0-255 RGB values.
+
+    Returns
+    -------
+    bpy.types.Material
+        The new material.
+
+    """
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -41,12 +55,24 @@ def frame_viewport() -> None:
             break
 
 
-def import_meshes(meshes_dir: Path, clear: bool = True) -> list[bpy.types.Object]:
-    """Import all meshes from a folder written by `brainblender fetch-meshes`.
+def import_meshes(fetch_dir: Path, clear: bool = True) -> list[bpy.types.Object]:
+    """Import all meshes listed in a fetch folder's meshes.json.
 
-    Pass clear=False to keep existing objects, e.g. when combining several folders.
+    Parameters
+    ----------
+    fetch_dir
+        Folder written by ``brainblender fetch-meshes``.
+    clear
+        Whether to delete all objects in the scene first. Pass False to keep
+        existing objects, e.g. when combining several folders.
+
+    Returns
+    -------
+    list[bpy.types.Object]
+        One mesh object per region, named after its acronym.
+
     """
-    manifest_path = meshes_dir / "manifest.json"
+    manifest_path = fetch_dir / "meshes.json"
     with manifest_path.open() as f:
         manifest = json.load(f)
 
@@ -58,7 +84,7 @@ def import_meshes(meshes_dir: Path, clear: bool = True) -> list[bpy.types.Object
     bpy.context.scene.collection.children.link(collection)
 
     for region in manifest["regions"]:
-        ply_path = meshes_dir / region["file"]
+        ply_path = fetch_dir / region["file"]
         bpy.ops.wm.ply_import(filepath=str(ply_path))
 
         obj = bpy.context.active_object
@@ -86,12 +112,12 @@ if __name__ == "__main__":
     script_args = argv[argv.index("--") + 1 :] if "--" in argv else []
 
     if not script_args:
-        print("Usage: blender --python import_meshes.py -- <meshes_dir>")
+        print("Usage: blender --python import_meshes.py -- <fetch_dir>")
         sys.exit(1)
 
-    meshes_dir = Path(script_args[0])
-    if not (meshes_dir / "manifest.json").exists():
-        print(f"Error: No manifest.json found in {meshes_dir}")
+    fetch_dir = Path(script_args[0])
+    if not (fetch_dir / "meshes.json").exists():
+        print(f"Error: No meshes.json found in {fetch_dir}")
         sys.exit(1)
 
-    import_meshes(meshes_dir)
+    import_meshes(fetch_dir)

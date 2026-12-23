@@ -66,6 +66,27 @@ by prepending `uv run` to each command (see examples below).
 This uses [uv](https://docs.astral.sh/uv/) to automatically set up and
 cache the right Python environment for you.
 
+### Choosing where data goes
+
+BrainGlobe stores the atlases themselves in a cache folder on your machine
+(`~/.brainglobe/brainglobe-atlasapi/` by default) and brainblender reads
+the data it needs from there, without copying it.
+
+brainblender also saves the files it makes, such as processed meshes,
+JSON manifests, and scene renders, to another folder on your machine.
+Choose this folder's location by setting the `BRAINBLENDER_DATA_DIR` environment variable,
+or leave it unset to use the default `~/brainblender-data`.
+To use the same folder every time, add a line like this to your
+shell configuration file (e.g. `~/.zshrc` or `~/.bashrc`):
+
+```bash
+export BRAINBLENDER_DATA_DIR="$HOME/Data/brainblender-data"
+```
+
+By default, the fetch commands write to a sub-folder named after the atlas,
+e.g. `$BRAINBLENDER_DATA_DIR/eurasian_blackcap_25um/`,
+and each [scene](#scenes) gets its own sub-folder under `$BRAINBLENDER_DATA_DIR/scenes/`.
+
 ## Usage
 
 There are two ways to use `brainblender`:
@@ -120,13 +141,18 @@ uv run brainblender fetch-meshes eurasian_blackcap_25um --regions root,HVC,RA
 To fetch meshes for all children of a region:
 
 ```bash
-uv run brainblender fetch-meshes eurasian_blackcap_25um --children-of root --depth 1 --output ./level1_meshes
+uv run brainblender fetch-meshes eurasian_blackcap_25um --children-of root --depth 1
 ```
 
-These commands create a directory with one `.ply` file per region as well as
-a `manifest.json` describing the meshes. By default, the meshes are saved
-to `./meshes/` in the current working directory, but you can change this
-with the `--output` argument.
+These commands write to a fetch folder, by default `$BRAINBLENDER_DATA_DIR/<atlas>/`
+(see [Choosing where data goes](#choosing-where-data-goes)). You can override that
+via `--output`. The fetch folder contains:
+
+- `meshes.json`: a JSON file describing the meshes and how they have been processed.
+- `meshes/`: a folder containing one `.ply` file per region.
+
+Treat the fetch folder as a temporary workspace: each `fetch-meshes` call
+into the same folder replaces `meshes.json`.
 
 `--children-of` and `--depth` work as in
 [`list-regions`](#explore-atlas-region-hierarchy), except that only the bottom
@@ -148,10 +174,13 @@ Meshes are decimated in parallel, using one process per CPU core by default
 To open Blender with the fetched meshes imported:
 
 ```bash
-uv run brainblender import-meshes ./meshes/
+uv run brainblender import-meshes ~/brainblender-data/eurasian_blackcap_25um
 ```
 
-This imports all meshes in the folder, assigns material colours from the atlas, and groups them into a collection.
+This imports all meshes listed in the folder's `meshes.json`, assigns material
+colours from the atlas, and groups them into a collection.
+So it always imports the most recent fetch; PLY files left over from earlier
+fetches stay in `meshes/` but are ignored.
 
 ### Working with volumes
 
@@ -159,29 +188,52 @@ The template and annotation volumes of BrainGlobe atlases are
 stored as OME-Zarr volumes in
 [multi-scale pyramids](https://ome-zarr.readthedocs.io/en/stable/explanation/multiscale_pyramids.html),
 where `s0` is the full-resolution level, and `s1`, `s2`, etc. are downsampled levels.
-`brainblender info <atlas>` lists the available levels and their voxel sizes.
+Some atlases also come with additional reference images (e.g. other imaging modalities), stored the same way.
+`brainblender info <atlas>` lists all volumes by name, with their levels and voxel sizes.
 
 Before you can import a volume into Blender with [Microscopy Nodes](https://extensions.blender.org/add-ons/microscopynodes/),
 you need to fetch the appropriate OME-Zarr file metadata **and**
 pre-download the voxel data at your desired resolutions. That second step is crucial;
 otherwise Microscopy Nodes will show an empty volume.
 
-The `fetch-template` and `fetch-annotation` commands are designed to do
-exactly that. For example, to fetch the Allen mouse template and annotation volumes, starting from the coarsest available level down to (and including) level 2 (50 µm resolution):
+The `fetch-volumes` command is designed to do exactly that.
+For example, to fetch the Allen mouse template and annotation volumes,
+starting from the coarsest available level down to (and including) level 2 (50 µm resolution):
 
 ```bash
-uv run brainblender fetch-template allen_mouse_50um --finest 2
-uv run brainblender fetch-annotation allen_mouse_50um --finest 2
+uv run brainblender fetch-volumes allen_mouse_50um --volumes template,annotation --level 2
 ```
 
-Each command prints the path to the fetched OME-Zarr file.
-BrainGlobe caches atlas data in `~/.brainglobe/brainglobe-atlasapi/` by default,
-with templates under `templates/` and annotations under `annotation-sets/`,
+`--volumes` takes the volume names listed by `info` (default: `template`),
+and `--level` applies to every listed volume (default: `0`, full resolution).
+
+The voxel data is downloaded into BrainGlobe's own cache
+(see [Choosing where data goes](#choosing-where-data-goes)), with templates under
+`templates/` and annotations under `annotation-sets/`,
 e.g. `templates/allen_mouse-template/<version>/template.ome.zarr`.
 
-You can load the files from the printed paths using Microscopy Nodes;
-see the relevant
-[Microscopy Nodes docs](https://aafkegros.github.io/MicroscopyNodes/latest/tutorials/2_loading_data/).
+The command also writes a `volumes.json` to a fetch folder, by default
+`$BRAINBLENDER_DATA_DIR/<atlas>/` (the same one [`fetch-meshes`](#working-with-meshes) uses);
+You can override that via `--output`. For each volume, `volumes.json` records
+its OME-Zarr path in BrainGlobe's cache, the `--level` to import,
+and its voxel size, extent and origin in mm. The volumes themselves are not copied.
+For templates and additional references, it also records a default contrast `window`
+and opacity `floor` (see `brainblender/volume.py`).
+As with meshes, each `fetch-volumes` call into the same folder replaces `volumes.json`.
+
+To open Blender with the fetched volumes imported:
+
+```bash
+uv run brainblender import-volumes ~/brainblender-data/allen_mouse_50um
+```
+
+This loads each template and reference listed in `volumes.json` with Microscopy Nodes,
+at the fetched level, and places it in the same space as the meshes
+(1 Blender unit = 1 mm, centred on the atlas), so the two can be combined.
+Each volume is shaded black to white over its contrast `window`, and is
+transparent below its opacity `floor`. Annotations are skipped for now.
+Volumes with different y and x voxel sizes are rejected, since Microscopy Nodes
+uses one size for both.
 
 ## Scenes
 
@@ -189,17 +241,6 @@ The `scenes/` directory holds complete workflows, one folder per Blender scene:
 
 - `run.sh` fetches atlas components with the `brainblender` CLI, then launches Blender with `scene.py`.
 - `scene.py` runs inside Blender, sets up the scene and renders an image.
-
-### Choosing where scene outputs go
-
-Scenes write their outputs outside this repository, to a folder on your machine.
-Choose this folder's location by setting the `BRAINBLENDER_SCENES_DIR` environment variable, or leave it unset to use the default `~/brainblender-scenes`.
-
-If you want to keep using the same folder for all your scenes, add a line like this to your shell configuration file (e.g. `~/.zshrc` or `~/.bashrc`):
-
-```bash
-export BRAINBLENDER_SCENES_DIR="$HOME/Data/brainblender-scenes"
-```
 
 ### Running a scene
 
@@ -211,7 +252,9 @@ Available scenes:
 
 - `blackcap-parcellation`: Eurasian blackcap regions two levels below root (major divisions and pallial subdivisions).
 - `allen-mouse-parcellation`: Allen mouse grey matter regions five levels below grey, which splits the cortex into its areas (e.g. MO, SS, VIS).
+- `allen-mouse-template-cut`: the Allen mouse template with its front third cut away, looking obliquely at the coronal cut face. Needs [Microscopy Nodes](#microscopy-nodes); set `LEVEL` to pick the pyramid level (default 2, 50 µm) and `PREVIEW=1` for a fast, low-quality render.
 - `species-banner`: whole-brain surfaces from ten atlases of different species in rows, as a 2240x1260 banner. The rows are set in `run.sh`. Colours inspired by Figure 1 of [Friedrich et al. (2026)](https://doi.org/10.64898/2026.02.13.705755).
 
-Each scene gets its own subfolder named after the scene, e.g.
-`$BRAINBLENDER_SCENES_DIR/blackcap-parcellation/`, with `meshes/` and `renders/` inside.
+Each scene writes to its own folder in [your data folder](#choosing-where-data-goes), e.g.
+`$BRAINBLENDER_DATA_DIR/scenes/blackcap-parcellation/`, with one sub-folder per fetched atlas
+and the rendered images in `renders/`, each next to a `.blend` of its scene to reopen and tweak in Blender.

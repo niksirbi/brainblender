@@ -5,9 +5,8 @@ set -euo pipefail
 SCENE_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$SCENE_DIR/../.."
 
-# Meshes and renders live outside the repo, in a per-machine folder (see README)
-DATA_DIR=${BRAINBLENDER_SCENES_DIR:-$HOME/brainblender-scenes}/$(basename "$SCENE_DIR")
-MESHES_DIR=$DATA_DIR/meshes
+DATA_DIR=${BRAINBLENDER_DATA_DIR:-$HOME/brainblender-data}/scenes/$(basename "$SCENE_DIR")
+FETCH_DIR=$DATA_DIR/allen_mouse_25um
 RENDER_PNG=$DATA_DIR/renders/parcellation.png
 
 BLENDER=${BLENDER:-blender}
@@ -22,8 +21,8 @@ fi
 uv run --project "$REPO_ROOT" brainblender fetch-meshes allen_mouse_25um \
     --children-of grey \
     --depth 5 \
-    --output "$MESHES_DIR"
+    --output "$FETCH_DIR"
 
 "$BLENDER" --background \
     --python "$SCENE_DIR/scene.py" \
-    -- "$MESHES_DIR" "$RENDER_PNG"
+    -- "$FETCH_DIR" "$RENDER_PNG"

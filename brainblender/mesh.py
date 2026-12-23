@@ -26,11 +26,11 @@ def normalize(
 
     Parameters
     ----------
-    mesh:
+    mesh
         Mesh with coordinates in micrometers.
-    resolution:
+    resolution
         Atlas voxel resolution in micrometers per axis.
-    shape:
+    shape
         Atlas volume shape in voxels per axis.
 
     Returns
@@ -42,15 +42,15 @@ def normalize(
     atlas_center_um = np.array(shape) * np.array(resolution) / 2.0
     vertices = (mesh.vertices - atlas_center_um) / 1000.0
 
-    # Reorient from BrainGlobe ASR (X=A→P, Y=S→I, Z=R→L)
-    # to Blender convention (X=right, Y=forward, Z=up)
+    # Reorient from BrainGlobe's "asr" (axes run A→P, S→I, R→L) to mesh space,
+    # "lpi" in brainglobe-space terms (X right, Y anterior, Z superior)
     reoriented = np.empty_like(vertices)
-    reoriented[:, 0] = -vertices[:, 2]  # Blender X = -Atlas Z (Right)
-    reoriented[:, 1] = -vertices[:, 0]  # Blender Y = -Atlas X (Anterior)
-    reoriented[:, 2] = -vertices[:, 1]  # Blender Z = -Atlas Y (Superior)
+    reoriented[:, 0] = -vertices[:, 2]  # X (right) = -(R→L)
+    reoriented[:, 1] = -vertices[:, 0]  # Y (anterior) = -(A→P)
+    reoriented[:, 2] = -vertices[:, 1]  # Z (superior) = -(S→I)
     mesh.vertices = reoriented
-    # ASR is a left-handed frame, so this mapping is a reflection; reverse the
-    # face winding to keep normals pointing outward.
+    # "asr" is left-handed and "lpi" right-handed, so this mapping is a
+    # reflection; reverse the face winding to keep normals pointing outward.
     mesh.invert()
     return mesh
 
@@ -60,9 +60,9 @@ def to_trimesh(vertices: np.ndarray, faces: np.ndarray) -> trimesh.Trimesh:
 
     Parameters
     ----------
-    vertices:
+    vertices
         Vertex coordinates, shape (N, 3).
-    faces:
+    faces
         Triangle face indices, shape (M, 3).
 
     Returns
@@ -83,17 +83,22 @@ def smooth(
 
     Parameters
     ----------
-    mesh:
+    mesh
         The mesh to smooth.
-    iterations:
+    iterations
         Number of smoothing iterations.
-    method:
+    method
         Smoothing algorithm: 'taubin', 'laplacian', or 'humphrey'.
 
     Returns
     -------
     trimesh.Trimesh
         The smoothed mesh (modified in-place and returned).
+
+    Raises
+    ------
+    ValueError
+        If `method` is not a known smoothing algorithm.
 
     """
     if method == "taubin":
@@ -117,9 +122,9 @@ def decimate(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trimesh:
 
     Parameters
     ----------
-    mesh:
+    mesh
         The mesh to decimate.
-    max_faces:
+    max_faces
         Maximum number of faces to keep.
 
     Returns
@@ -155,11 +160,11 @@ def decimate_many(
 
     Parameters
     ----------
-    meshes:
+    meshes
         The meshes to decimate.
-    max_faces:
+    max_faces
         Maximum number of faces to keep per mesh.
-    jobs:
+    jobs
         Number of worker processes; 0 means one per CPU core and 1 decimates
         in the calling process.
 

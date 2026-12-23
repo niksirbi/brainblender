@@ -3,9 +3,15 @@
 from types import SimpleNamespace
 
 import pytest
+from brainglobe_atlasapi.descriptors import V3_ANNOTATION_NAME, V3_TEMPLATE_NAME
 from treelib import Tree
 
-from brainblender.atlas import level_resolutions, levels_to_fetch, resolve_regions
+from brainblender.atlas import (
+    level_resolutions,
+    levels_to_fetch,
+    resolve_regions,
+    volume_locations,
+)
 
 
 def make_atlas() -> SimpleNamespace:
@@ -65,3 +71,21 @@ def test_children_of_alone_takes_direct_children() -> None:
     atlas = make_atlas()
     assert resolve_regions(atlas, children_of="B") == ["B1", "B2"]
     assert resolve_regions(atlas, children_of="B", depth=0) == ["B"]
+
+
+def test_volume_locations_include_additional_references() -> None:
+    """Additional references are listed by name, after template and annotation."""
+    metadata = {
+        "annotation_set": {
+            "location": "/annotation-sets/x-annotation/1_0",
+            "template": {"location": "/templates/x-template/1_0"},
+        },
+        "additional_references": [
+            {"name": "x-ref-template", "location": "/templates/x-ref-template/1_0"}
+        ],
+    }
+    assert volume_locations(metadata) == {
+        "template": ("templates/x-template/1_0", V3_TEMPLATE_NAME),
+        "annotation": ("annotation-sets/x-annotation/1_0", V3_ANNOTATION_NAME),
+        "x-ref-template": ("templates/x-ref-template/1_0", V3_TEMPLATE_NAME),
+    }

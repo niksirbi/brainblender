@@ -13,6 +13,6 @@ def test_save_meshes_handles_slash_in_acronym(tmp_path: Path) -> None:
     mesh = trimesh.creation.box()
     save_meshes(tmp_path, "atlas", "species", [({"acronym": "MO2/3"}, mesh)], {})
 
-    region = json.loads((tmp_path / "manifest.json").read_text())["regions"][0]
+    region = json.loads((tmp_path / "meshes.json").read_text())["regions"][0]
     assert region["acronym"] == "MO2/3"
     assert (tmp_path / region["file"]).is_file()

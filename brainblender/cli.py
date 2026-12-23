@@ -3,28 +3,45 @@
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
 
 import trimesh
 import typer
-from brainglobe_atlasapi import BrainGlobeAtlas
 
 from brainblender.atlas import (
-    fetch_annotation,
-    fetch_template,
+    fetch_volume,
     get_region_metadata,
     load_atlas,
     pyramid_levels,
     resolve_regions,
+    volume_entry,
 )
 from brainblender.mesh import decimate_many, to_trimesh
 from brainblender.mesh import normalize as normalize_mesh
 from brainblender.mesh import smooth as smooth_mesh
-from brainblender.save import save_meshes
+from brainblender.save import save_meshes, write_volumes_manifest
+from brainblender.volume import volume_window
 
 app = typer.Typer()
+
+
+def data_dir() -> Path:
+    """Return the folder brainblender saves its own files to.
+
+    BrainGlobe's atlas cache is separate.
+
+    Returns
+    -------
+    Path
+        The BRAINBLENDER_DATA_DIR environment variable, or
+        ``~/brainblender-data`` if it is unset or empty.
+
+    """
+    return Path(
+        os.environ.get("BRAINBLENDER_DATA_DIR") or "~/brainblender-data"
+    ).expanduser()
 
 
 @app.command()
@@ -38,9 +55,11 @@ def info(
     print(f"Resolution: {atlas.resolution} um")
     print(f"Shape:      {atlas.shape} voxels")
     print(f"Regions:    {len(atlas.structures_list)}")
-    print("Available volume levels:")
-    for kind, levels in pyramid_levels(atlas).items():
-        print(f"  {kind + ':':<12}" + ", ".join(f"{p} {s}" for p, s in levels))
+    print("Volumes and their levels:")
+    volumes = pyramid_levels(atlas)
+    width = max(len(name) for name in volumes) + 2
+    for name, levels in volumes.items():
+        print(f"  {name + ':':<{width}}" + ", ".join(f"{p} {s}" for p, s in levels))
 
 
 @app.command()
@@ -74,39 +93,72 @@ def list_regions(
     _print_tree(atlas.structures[children_of]["id"], 0)
 
 
-FinestOption = Annotated[
-    int,
-    typer.Option(help="Finest pyramid level to fetch (0=full resolution; see `info`)"),
-]
+@app.command("fetch-volumes")
+def fetch_volumes(
+    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
+    volumes: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--volumes",
+            "-v",
+            help="Volumes to fetch (comma-separated or repeated; see `info`)",
+        ),
+    ] = None,
+    level: Annotated[
+        int,
+        typer.Option(
+            "--level", "-l", help="Finest pyramid level to fetch (0=full resolution)"
+        ),
+    ] = 0,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Folder to write to [default: $BRAINBLENDER_DATA_DIR/ATLAS]",
+        ),
+    ] = None,
+) -> None:
+    """Download atlas volumes, from the coarsest level down to --level.
 
-
-def _fetch(
-    fetch: Callable[[BrainGlobeAtlas, int], Path], atlas_name: str, finest: int
-) -> Path:
-    """Run a pyramid fetcher, reporting a bad level as a CLI error."""
+    Writes volumes.json, pointing at the volumes in BrainGlobe's cache, with a
+    default contrast window and opacity floor for templates and references.
+    """
     atlas = load_atlas(atlas_name)
-    try:
-        return fetch(atlas, finest)
-    except ValueError as e:
-        raise typer.BadParameter(str(e), param_hint="--finest") from e
-
-
-@app.command("fetch-template")
-def fetch_template_cmd(
-    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
-    finest: FinestOption = 0,
-) -> None:
-    """Download the template volume up to the specified resolution level."""
-    typer.echo(f"Template at {_fetch(fetch_template, atlas_name, finest)}")
-
-
-@app.command("fetch-annotation")
-def fetch_annotation_cmd(
-    atlas_name: Annotated[str, typer.Argument(help="BrainGlobe atlas name")],
-    finest: FinestOption = 0,
-) -> None:
-    """Download the annotation (label) volume up to the specified resolution level."""
-    typer.echo(f"Annotation at {_fetch(fetch_annotation, atlas_name, finest)}")
+    output = output or data_dir() / atlas_name
+    names = [n for value in volumes or ["template"] for n in value.split(",") if n]
+    available = pyramid_levels(atlas)
+    # Check every volume and build its manifest entry first,
+    # so a bad name, level or unit fails before any download
+    entries = []
+    for name in names:
+        if name not in available:
+            raise typer.BadParameter(
+                f"no volume {name!r}; available: {', '.join(available)}",
+                param_hint="--volumes",
+            )
+        if not 0 <= level < len(available[name]):
+            raise typer.BadParameter(
+                f"{name} has no level {level}; it has 0..{len(available[name]) - 1}",
+                param_hint="--level",
+            )
+        try:
+            entries.append(volume_entry(atlas, name, level))
+        except ValueError as e:
+            raise typer.BadParameter(str(e), param_hint="--volumes") from e
+    for name, entry in zip(names, entries, strict=True):
+        typer.echo(f"{name}:")
+        zarr_path = fetch_volume(atlas, name, level)
+        typer.echo(f"  at {zarr_path}")
+        if entry["kind"] != "annotation":
+            fetched = [path for path, _ in available[name][level:]]  # finest first
+            try:
+                entry.update(volume_window(zarr_path, fetched))
+            except ValueError as e:
+                typer.echo(f"{name}: {e}", err=True)
+                raise typer.Exit(code=1) from e
+    write_volumes_manifest(output, atlas_name, atlas.metadata["species"], entries)
+    typer.echo(f"Saved to {output}/")
 
 
 @app.command("fetch-meshes")
@@ -157,11 +209,17 @@ def fetch_meshes(
         ),
     ] = 0,
     output: Annotated[
-        Path, typer.Option("--output", "-o", help="Output directory")
-    ] = Path("./meshes"),
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Folder to write to [default: $BRAINBLENDER_DATA_DIR/ATLAS]",
+        ),
+    ] = None,
 ) -> None:
     """Fetch region meshes, decimate and smooth them, and save them as PLY files."""
     atlas = load_atlas(atlas_name)
+    output = output or data_dir() / atlas_name
 
     if regions:
         regions = [r for value in regions for r in value.split(",") if r]
@@ -206,24 +264,21 @@ def fetch_meshes(
     typer.echo(f"Saved to {output}/")
 
 
-IMPORT_SCRIPT = Path(__file__).parent / "blender" / "import_meshes.py"
+BLENDER_SCRIPTS = Path(__file__).parent / "blender"
+IMPORT_MESHES_SCRIPT = BLENDER_SCRIPTS / "import_meshes.py"
+IMPORT_VOLUMES_SCRIPT = BLENDER_SCRIPTS / "import_volumes.py"
 
 
-@app.command("import-meshes")
-def import_meshes(
-    meshes_dir: Annotated[
-        Path, typer.Argument(help="Folder written by fetch-meshes")
-    ] = Path("./meshes"),
-) -> None:
-    """Open Blender with the fetched meshes imported.
+def _open_blender(script: Path, fetch_dir: Path, manifest: str, fetcher: str) -> None:
+    """Run `script` in Blender on `fetch_dir`, which must hold `manifest`.
 
     Runs the Blender executable named by the BLENDER environment variable,
-    or `blender` if it is unset.
+    or ``blender`` if it is unset, and exits with Blender's return code.
     """
-    if not (meshes_dir / "manifest.json").exists():
+    if not (fetch_dir / manifest).exists():
         raise typer.BadParameter(
-            f"no manifest.json in {meshes_dir}; run fetch-meshes first",
-            param_hint="MESHES_DIR",
+            f"no {manifest} in {fetch_dir}; run {fetcher} first",
+            param_hint="FETCH_DIR",
         )
     blender = os.environ.get("BLENDER") or "blender"
     if shutil.which(blender) is None:
@@ -233,5 +288,21 @@ def import_meshes(
             err=True,
         )
         raise typer.Exit(code=1)
-    args = [blender, "--python", str(IMPORT_SCRIPT), "--", str(meshes_dir.resolve())]
+    args = [blender, "--python", str(script), "--", str(fetch_dir.resolve())]
     raise typer.Exit(code=subprocess.run(args).returncode)
+
+
+@app.command("import-meshes")
+def import_meshes(
+    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-meshes")],
+) -> None:
+    """Open Blender with the fetched meshes imported."""
+    _open_blender(IMPORT_MESHES_SCRIPT, fetch_dir, "meshes.json", "fetch-meshes")
+
+
+@app.command("import-volumes")
+def import_volumes(
+    fetch_dir: Annotated[Path, typer.Argument(help="Folder written by fetch-volumes")],
+) -> None:
+    """Open Blender with the fetched volumes imported."""
+    _open_blender(IMPORT_VOLUMES_SCRIPT, fetch_dir, "volumes.json", "fetch-volumes")
