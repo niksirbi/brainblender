@@ -146,7 +146,8 @@ def apply_look(holder: bpy.types.Object, window: list[float], floor: float) -> N
     """Shade a volume black to white over its contrast window.
 
     Voxels below the opacity floor are transparent; opacity ramps up over
-    `EDGE_SOFTNESS` above it, then stays nearly constant.
+    `EDGE_SOFTNESS` above it, then stays nearly constant. Cycles samples the
+    volume with cubic interpolation.
 
     Parameters
     ----------
@@ -197,6 +198,9 @@ def apply_look(holder: bpy.types.Object, window: list[float], floor: float) -> N
     _require(
         shading, "Emission / Scattering", "input"
     ).default_value = EMISSION_SCATTERING
+    # Linear interpolation shows each voxel layer at the brain's edge as a
+    # contour ring; cubic smooths them out, at about 1.5x the render time.
+    volume.material_slots[0].material.cycles.volume_interpolation = "CUBIC"
 
 
 def cut_volume(

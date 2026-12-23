@@ -35,8 +35,8 @@ LOOKS = {"template": ([0.2, 0.7], 0.1), "ref": ([0.3, 0.8], 0.15)}
 # Reports, per holder: its name, the world position of its first voxel, the
 # world bounds of its slice cube (which spans the volume's extent), the
 # world bounds of the blob, meshed from the loaded volume by Volume to Mesh,
-# the blob's intensity as Microscopy Nodes normalizes it, and the positions
-# of the contrast and opacity ramps.
+# the blob's intensity as Microscopy Nodes normalizes it, the positions
+# of the contrast and opacity ramps, and the volume interpolation.
 REPORT = """
 import json, sys
 from pathlib import Path
@@ -79,6 +79,7 @@ for holder in import_volumes(Path({fetch_dir!r}), cache_dir=Path({cache_dir!r}))
         ),
         "contrast": ramp("[contrast_limits_ch_id0]"),
         "alpha": ramp("[alpha_limits_ch_id0]"),
+        "interpolation": volume.material_slots[0].material.cycles.volume_interpolation,
     }})
 Path({out!r}).write_text(json.dumps(report))
 """
@@ -215,6 +216,7 @@ def test_import_volumes_places_and_shades_volumes(tmp_path: Path) -> None:
         window, floor = LOOKS[r["name"]]
         assert r["contrast"] == pytest.approx(window)
         assert r["alpha"][0] == pytest.approx(floor)
+        assert r["interpolation"] == "CUBIC"
     assert list((tmp_path / "cache").rglob("*.vdb"))
 
 
