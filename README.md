@@ -252,6 +252,7 @@ Available scenes:
 
 - `blackcap-parcellation`: Eurasian blackcap regions two levels below root (major divisions and pallial subdivisions).
 - `allen-mouse-parcellation`: Allen mouse grey matter regions five levels below grey, which splits the cortex into its areas (e.g. MO, SS, VIS).
+- `allen-mouse-template-cut`: the Allen mouse template with its front third cut away, looking obliquely at the coronal cut face. Needs [Microscopy Nodes](#microscopy-nodes); set `LEVEL` to pick the pyramid level (default 2, 50 µm) and `PREVIEW=1` for a fast, low-quality render.
 - `species-banner`: whole-brain surfaces from ten atlases of different species in rows, as a 2240x1260 banner. The rows are set in `run.sh`. Colours inspired by Figure 1 of [Friedrich et al. (2026)](https://doi.org/10.64898/2026.02.13.705755).
 
 Each scene writes to its own folder in [your data folder](#choosing-where-data-goes), e.g.

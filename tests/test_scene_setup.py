@@ -4,17 +4,13 @@ Needs Blender; skipped otherwise. Catches Blender API changes that break them.
 """
 
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from blender_utils import BLENDER, BLENDER_SCRIPTS, needs_blender
 
-BLENDER = os.environ.get("BLENDER", "blender")
-BLENDER_SCRIPTS = Path(__file__).parents[1] / "brainblender" / "blender"
-
-pytestmark = pytest.mark.skipif(shutil.which(BLENDER) is None, reason="needs Blender")
+pytestmark = needs_blender
 
 # Sets up volume rendering in a scene without a world, and reports the settings.
 REPORT = """

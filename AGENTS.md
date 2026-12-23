@@ -30,7 +30,7 @@ brainblender/
     cut.py           # Cut-plane and camera geometry for volume scenes (stdlib only)
     palette.py       # Named colours shared across scenes
 scenes/<name>/       # One folder per scene workflow
-  run.sh             # Fetch meshes (uv/CLI), then launch Blender with scene.py
+  run.sh             # Fetch meshes or volumes (uv/CLI), then launch Blender with scene.py
   scene.py           # Runs inside Blender (bpy); reuses brainblender/blender helpers
                      # Scene data (<atlas>/, renders/) lives in $BRAINBLENDER_DATA_DIR/scenes/<name>/
                      # (default ~/brainblender-data; set per machine, see README)

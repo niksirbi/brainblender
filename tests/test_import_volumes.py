@@ -5,39 +5,19 @@ Microscopy Nodes changes that break loading, placement or the look.
 """
 
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
 import trimesh
+from blender_utils import BLENDER, BLENDER_SCRIPTS, needs_microscopy_nodes
 from synthetic import write_ome_zarr
 
 from brainblender.blender.cut import Axis, cut_position_mm, kept_box, kept_interval
 from brainblender.mesh import normalize
 
-BLENDER = os.environ.get("BLENDER", "blender")
-BLENDER_SCRIPTS = Path(__file__).parents[1] / "brainblender" / "blender"
-
-
-def _has_microscopy_nodes() -> bool:
-    if shutil.which(BLENDER) is None:
-        return False
-    probe = (
-        "import bpy, sys; "
-        "sys.exit(0 if hasattr(bpy.types.Scene, 'MiN_input_file') else 3)"
-    )
-    result = subprocess.run(
-        [BLENDER, "-b", "--python-expr", probe], capture_output=True, check=False
-    )
-    return result.returncode == 0
-
-
-pytestmark = pytest.mark.skipif(
-    not _has_microscopy_nodes(), reason="needs Blender with Microscopy Nodes"
-)
+pytestmark = needs_microscopy_nodes
 
 # Atlas-like volume of 40 x 30 x 20 voxels of 0.1 mm (``asr``: z=AP, y=SI, x=LR)
 # with an off-centre bright blob near the right, superior, anterior corner.

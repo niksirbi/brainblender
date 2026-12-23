@@ -49,8 +49,12 @@ def scene_args() -> tuple[Path, Path]:
     return Path(args[0]), Path(args[1])
 
 
+def _is_rendered_mesh(obj: bpy.types.Object) -> bool:
+    return obj.type == "MESH" and not obj.hide_render
+
+
 def scene_bounds() -> tuple[Vector, float]:
-    """Return the center and bounding-sphere radius of all mesh objects.
+    """Return the center and bounding-sphere radius of all rendered mesh objects.
 
     Returns
     -------
@@ -61,7 +65,7 @@ def scene_bounds() -> tuple[Vector, float]:
     corners = [
         obj.matrix_world @ Vector(corner)
         for obj in bpy.context.scene.objects
-        if obj.type == "MESH"
+        if _is_rendered_mesh(obj)
         for corner in obj.bound_box
     ]
     lo = Vector(min(c[i] for c in corners) for i in range(3))
@@ -76,7 +80,7 @@ def add_camera(
     margin: float = 1.15,
     resolution: tuple[int, int] = (1920, 1920),
 ) -> None:
-    """Add a camera along `view_direction` that frames all meshes.
+    """Add a camera along `view_direction` that frames all rendered meshes.
 
     Also sets the render resolution, since the framing depends on its aspect.
 
@@ -110,7 +114,7 @@ def add_camera(
     coords = [
         c
         for obj in scene.objects
-        if obj.type == "MESH"
+        if _is_rendered_mesh(obj)
         for v in obj.data.vertices
         for c in obj.matrix_world @ v.co
     ]
