@@ -8,6 +8,7 @@ Nodes update renames them.
 """
 
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -195,6 +196,20 @@ def apply_look(holder: bpy.types.Object, window: list[float], floor: float) -> N
     ).default_value = EMISSION_SCATTERING
 
 
+def _check_importable(volume: dict[str, Any]) -> None:
+    """Raise ValueError if Microscopy Nodes can't load a volume as described."""
+    name = volume["name"]
+    if volume["axes"] != ["z", "y", "x"]:
+        raise ValueError(f"{name}: expected axes z, y, x, got {volume['axes']}")
+    # Microscopy Nodes has a single xy voxel size, taken from x
+    _, y, x = volume["voxel_size_mm"]
+    if not math.isclose(y, x, rel_tol=1e-6):
+        raise ValueError(
+            f"{name}: Microscopy Nodes needs equal y and x voxel sizes, "
+            f"got {y} and {x} mm"
+        )
+
+
 def import_volumes(
     fetch_dir: Path, clear: bool = True, cache_dir: Path | None = None
 ) -> list[bpy.types.Object]:
@@ -221,23 +236,25 @@ def import_volumes(
     Raises
     ------
     ValueError
-        If a volume's axes are not (z, y, x).
+        If a volume's axes are not (z, y, x), or its y and x voxel sizes
+        differ. Nothing is cleared or loaded then.
 
     """
     manifest = json.loads((fetch_dir / "volumes.json").read_text())
+    volumes = []
+    for volume in manifest["volumes"]:
+        if volume["kind"] == "annotation":
+            print(f"Skipping {volume['name']}: annotation import is not supported")
+            continue
+        _check_importable(volume)
+        volumes.append(volume)
     if clear:
         clear_default_scene()
 
     loaded = []
-    for volume in manifest["volumes"]:
-        name = volume["name"]
-        if volume["kind"] == "annotation":
-            print(f"Skipping {name}: annotation import is not supported")
-            continue
-        if volume["axes"] != ["z", "y", "x"]:
-            raise ValueError(f"{name}: expected axes z, y, x, got {volume['axes']}")
+    for volume in volumes:
         holder = load_volume(Path(volume["zarr"]), volume["level"], cache_dir)
-        holder.name = name
+        holder.name = volume["name"]
         loaded.append((holder, volume))
 
     # Microscopy Nodes resets the scale to "auto" when loading into a scene

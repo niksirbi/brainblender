@@ -232,6 +232,8 @@ at the fetched level, and places it in the same space as the meshes
 (1 Blender unit = 1 mm, centred on the atlas), so the two can be combined.
 Each volume is shaded black to white over its contrast `window`, and is
 transparent below its opacity `floor`. Annotations are skipped for now.
+Volumes with different y and x voxel sizes are rejected, since Microscopy Nodes
+uses one size for both.
 
 ## Scenes
 

@@ -110,6 +110,7 @@ def _entry(name: str, kind: str, zarr_path: Path) -> dict:
         "zarr": str(zarr_path),
         "level": "s0",
         "axes": ["z", "y", "x"],
+        "voxel_size_mm": [VOXEL_UM / 1000] * 3,
         "extent_mm": [n * VOXEL_UM / 1000 for n in SHAPE],
     }
     if name in LOOKS:
@@ -195,3 +196,22 @@ def test_import_volumes_places_and_shades_volumes(tmp_path: Path) -> None:
         assert r["contrast"] == pytest.approx(window)
         assert r["alpha"][0] == pytest.approx(floor)
     assert list((tmp_path / "cache").rglob("*.vdb"))
+
+
+def test_import_volumes_rejects_unequal_xy_spacing(tmp_path: Path) -> None:
+    """Volumes Microscopy Nodes would stretch are rejected before any loading."""
+    entry = _entry("template", "template", tmp_path / "missing.ome.zarr")
+    entry["voxel_size_mm"] = [0.1, 0.2, 0.1]
+    manifest = {"atlas": "synthetic", "species": "none", "volumes": [entry]}
+    (tmp_path / "volumes.json").write_text(json.dumps(manifest))
+
+    result = subprocess.run(
+        [BLENDER, "-b", "--python-exit-code", "1"]
+        + ["--python", str(BLENDER_SCRIPTS / "import_volumes.py"), "--", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert result.returncode == 1
+    assert "needs equal y and x voxel sizes, got 0.2 and 0.1 mm" in result.stderr
