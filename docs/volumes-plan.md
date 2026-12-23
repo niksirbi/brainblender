@@ -61,7 +61,8 @@ Decisions:
   its extent; `origin_mm` isn't needed (on the Allen mouse atlas, volume and
   root mesh agree to within half a coarse voxel).
 - `import-volumes` also applies each volume's look (window, floor, opacity
-  ramp, shading), scoped to its own holder. Microscopy Nodes normalizes from
+  ramp, shading, cubic interpolation against voxel-layer rings), scoped to
+  its own holder. Microscopy Nodes normalizes from
   the lowest non-zero intensity, so its minimum is reset to 0 to match
   `volumes.json`'s value / (max + 1). Scene-wide render settings (engine,
   background, view transform) are left to scenes.
@@ -71,6 +72,8 @@ Decisions:
 - Annotation *import* (Microscopy Nodes label volumes) is out of scope for now:
   `import-volumes` skips annotation entries with a message. Annotations can
   still be fetched, and the manifest format already covers them.
+- Scenes have no tests of their own, like the mesh scenes; a headless render
+  of a cut synthetic volume tests the helpers they are built from.
 
 ## Commits
 
@@ -104,17 +107,29 @@ Done:
    - 6c: each volume is shaded over its contrast window and opacity floor.
    - 6d: volumes with unequal y/x spacing are rejected before anything loads.
 
+7. Template-cut scene, in five commits:
+   - 7a: `cut.py` (cut position, kept span, camera direction, kept box) and
+     `tests/test_cut.py`, with a check that the kept part and the camera end
+     up on opposite sides for every axis.
+   - 7b: `cut_volume` resizes a holder's own slice cube; calls along different
+     axes combine.
+   - 7c: `setup_volume_render` in `scene_setup.py` (Cycles, dark background,
+     Standard view transform, volume step rate, preview quality).
+   - 7d: `scenes/allen-mouse-template-cut/`; camera framing skips meshes
+     hidden from renders; a generic cut-volume render test replaces PR #5's
+     scene test.
+   - 7e: cubic volume interpolation removes most ring artifacts.
+
 Next:
 
-7. **Template-cut scene.** Port `brainblender/blender/cut.py` + `tests/test_cut.py`
-   and `scenes/allen-mouse-template-cut/`, rebuilt on `import_volumes()`.
-   The scene sets the render settings (Cycles, dark background, Standard view
-   transform, volume step rate) and ports PR #5's render test
-   (`tests/test_volume_scene.py`).
 8. **Smaller, independent items** (any order):
    - Save a `.blend` next to every scene render (no `.blend1` backup).
    - Pre-commit mypy hook runs `uv run mypy brainblender/`, and mypy skips
      Blender-only imports.
+   - Maybe: frame the camera on the tissue rather than the kept box, and try
+     the 25 µm level against the remaining faint rings.
+   - Check the README's Microscopy Nodes version note (2.2.4+; tested with
+     3.1.3).
 
 Each of these may split further into smaller commits.
 
@@ -122,7 +137,7 @@ Dropped: PR #5's design doc under `docs/superpowers/specs/`.
 
 ## Known limitations carried over from PR #5
 
-- Single cut plane only.
+- Cuts are axis-aligned, and the scene makes a single cut.
 - Cut settings are validated only after the Microscopy Nodes load.
 - Microscopy Nodes' slice-cube mode isn't forced to "shader".
 - Reloading a volume from the Microscopy Nodes panel undoes the intensity
