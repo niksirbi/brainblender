@@ -27,6 +27,7 @@ brainblender/
     import_meshes.py # Standalone Blender script (bpy + stdlib only)
     import_volumes.py # Standalone Blender script: loads volumes.json with Microscopy Nodes
     scene_setup.py   # Shared scene helpers: directions, camera, light, render
+    cut.py           # Cut-plane and camera geometry for volume scenes (stdlib only)
     palette.py       # Named colours shared across scenes
 scenes/<name>/       # One folder per scene workflow
   run.sh             # Fetch meshes (uv/CLI), then launch Blender with scene.py
