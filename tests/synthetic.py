@@ -9,7 +9,7 @@ import zarr
 def write_ome_zarr(
     path: Path, data: np.ndarray, scale_mm: float, levels: int = 2
 ) -> Path:
-    """Write ``data`` (z, y, x) as an OME-Zarr 0.5 pyramid with ``levels`` levels.
+    """Write `data` (z, y, x) as an OME-Zarr 0.5 pyramid with `levels` levels.
 
     Each level halves the previous one by striding and doubles the scale.
     """

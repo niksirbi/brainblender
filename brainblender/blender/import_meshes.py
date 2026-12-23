@@ -15,7 +15,21 @@ SHARP_EDGE_ANGLE = math.radians(30)
 
 
 def create_material(name: str, color_rgb: list[int]) -> bpy.types.Material:
-    """Create a Blender material with the given RGB color."""
+    """Create a Blender material with the given RGB color.
+
+    Parameters
+    ----------
+    name
+        Name of the material.
+    color_rgb
+        Base color as 0-255 RGB values.
+
+    Returns
+    -------
+    bpy.types.Material
+        The new material.
+
+    """
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -44,8 +58,19 @@ def frame_viewport() -> None:
 def import_meshes(fetch_dir: Path, clear: bool = True) -> list[bpy.types.Object]:
     """Import all meshes listed in a fetch folder's meshes.json.
 
-    The folder is written by `brainblender fetch-meshes`. Pass clear=False to
-    keep existing objects, e.g. when combining several folders.
+    Parameters
+    ----------
+    fetch_dir
+        Folder written by ``brainblender fetch-meshes``.
+    clear
+        Whether to delete all objects in the scene first. Pass False to keep
+        existing objects, e.g. when combining several folders.
+
+    Returns
+    -------
+    list[bpy.types.Object]
+        One mesh object per region, named after its acronym.
+
     """
     manifest_path = fetch_dir / "meshes.json"
     with manifest_path.open() as f:

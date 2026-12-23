@@ -47,11 +47,11 @@ def load_volume(
 
     Parameters
     ----------
-    zarr_path : Path
+    zarr_path
         Local OME-Zarr (the level's data must already be downloaded).
-    level : str
+    level
         Path of the pyramid level within the zarr, e.g. ``"s2"``.
-    cache_dir : Path, optional
+    cache_dir
         Where Microscopy Nodes writes its VDB files, for this session.
         By default, the Microscopy Nodes preferences decide.
 
@@ -59,6 +59,12 @@ def load_volume(
     -------
     bpy.types.Object
         The Microscopy Nodes holder object, parent of the volume.
+
+    Raises
+    ------
+    RuntimeError
+        If Microscopy Nodes is not enabled, finds no such level, or fails to
+        load it.
 
     """
     prefs = _microscopy_nodes_preferences()
@@ -99,7 +105,14 @@ def load_volume(
 def pose_like_meshes(holder: bpy.types.Object, extent_mm: list[float]) -> None:
     """Place a volume in mesh space: mm, centred, X right, Y anterior, Z superior.
 
-    ``extent_mm`` is in the zarr's axis order (z, y, x), as in volumes.json.
+    Parameters
+    ----------
+    holder
+        Microscopy Nodes holder object, as returned by `load_volume`.
+    extent_mm
+        Extent of the volume in the zarr's axis order (z, y, x), as in
+        volumes.json.
+
     """
     ap, si, lr = extent_mm
     scale = Matrix.Diagonal((*holder.scale, 1.0))
@@ -113,15 +126,27 @@ def import_volumes(
 ) -> list[bpy.types.Object]:
     """Import the intensity volumes listed in a fetch folder's volumes.json.
 
-    The folder is written by ``brainblender fetch-volumes``. Annotations are
-    skipped: importing them is not supported yet. Pass clear=False to keep
-    existing objects, e.g. meshes imported first. See ``load_volume`` for
-    ``cache_dir``.
+    Annotations are skipped: importing them is not supported yet.
+
+    Parameters
+    ----------
+    fetch_dir
+        Folder written by ``brainblender fetch-volumes``.
+    clear
+        Whether to delete all objects in the scene first. Pass False to keep
+        existing objects, e.g. meshes imported first.
+    cache_dir
+        Where Microscopy Nodes writes its VDB files, as in `load_volume`.
 
     Returns
     -------
     list[bpy.types.Object]
         One Microscopy Nodes holder per volume, named after it.
+
+    Raises
+    ------
+    ValueError
+        If a volume's axes are not (z, y, x).
 
     """
     manifest = json.loads((fetch_dir / "volumes.json").read_text())

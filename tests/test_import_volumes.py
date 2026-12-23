@@ -96,7 +96,7 @@ def _entry(name: str, kind: str, zarr_path: Path) -> dict:
 
 
 def _blob_like_a_mesh() -> np.ndarray:
-    """World bounds of the blob as a BrainGlobe mesh, through ``mesh.normalize``.
+    """World bounds of the blob as a BrainGlobe mesh, through `mesh.normalize`.
 
     Like marching cubes on the blob's voxels, the box lies halfway between
     voxel centres: half a voxel outside the outer ones.
@@ -112,8 +112,8 @@ def test_import_volumes_places_volumes_like_meshes(tmp_path: Path) -> None:
 
     Each volume must span ± half its extent along X (LR), Y (AP) and Z (SI),
     with its first voxel (the right, superior, anterior corner) at +X, +Y, +Z,
-    and its blob where ``mesh.normalize`` puts the same voxels. With
-    ``test_normalize_maps_asr_to_mesh_space``, this catches a flip in either.
+    and its blob where `mesh.normalize` puts the same voxels. With
+    `test_normalize_maps_asr_to_mesh_space`, this catches a flip in either.
     """
     data = np.zeros(SHAPE, dtype=np.uint16)
     data[BLOB] = 1000

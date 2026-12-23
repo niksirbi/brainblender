@@ -30,8 +30,14 @@ app = typer.Typer()
 def data_dir() -> Path:
     """Return the folder brainblender saves its own files to.
 
-    Set with the BRAINBLENDER_DATA_DIR environment variable
-    (default ``~/brainblender-data``). BrainGlobe's atlas cache is separate.
+    BrainGlobe's atlas cache is separate.
+
+    Returns
+    -------
+    Path
+        The BRAINBLENDER_DATA_DIR environment variable, or
+        ``~/brainblender-data`` if it is unset or empty.
+
     """
     return Path(
         os.environ.get("BRAINBLENDER_DATA_DIR") or "~/brainblender-data"
@@ -267,7 +273,7 @@ def _open_blender(script: Path, fetch_dir: Path, manifest: str, fetcher: str) ->
     """Run `script` in Blender on `fetch_dir`, which must hold `manifest`.
 
     Runs the Blender executable named by the BLENDER environment variable,
-    or `blender` if it is unset, and exits with Blender's return code.
+    or ``blender`` if it is unset, and exits with Blender's return code.
     """
     if not (fetch_dir / manifest).exists():
         raise typer.BadParameter(

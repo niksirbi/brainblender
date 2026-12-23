@@ -26,11 +26,11 @@ def normalize(
 
     Parameters
     ----------
-    mesh:
+    mesh
         Mesh with coordinates in micrometers.
-    resolution:
+    resolution
         Atlas voxel resolution in micrometers per axis.
-    shape:
+    shape
         Atlas volume shape in voxels per axis.
 
     Returns
@@ -60,9 +60,9 @@ def to_trimesh(vertices: np.ndarray, faces: np.ndarray) -> trimesh.Trimesh:
 
     Parameters
     ----------
-    vertices:
+    vertices
         Vertex coordinates, shape (N, 3).
-    faces:
+    faces
         Triangle face indices, shape (M, 3).
 
     Returns
@@ -83,17 +83,22 @@ def smooth(
 
     Parameters
     ----------
-    mesh:
+    mesh
         The mesh to smooth.
-    iterations:
+    iterations
         Number of smoothing iterations.
-    method:
+    method
         Smoothing algorithm: 'taubin', 'laplacian', or 'humphrey'.
 
     Returns
     -------
     trimesh.Trimesh
         The smoothed mesh (modified in-place and returned).
+
+    Raises
+    ------
+    ValueError
+        If `method` is not a known smoothing algorithm.
 
     """
     if method == "taubin":
@@ -117,9 +122,9 @@ def decimate(mesh: trimesh.Trimesh, max_faces: int) -> trimesh.Trimesh:
 
     Parameters
     ----------
-    mesh:
+    mesh
         The mesh to decimate.
-    max_faces:
+    max_faces
         Maximum number of faces to keep.
 
     Returns
@@ -155,11 +160,11 @@ def decimate_many(
 
     Parameters
     ----------
-    meshes:
+    meshes
         The meshes to decimate.
-    max_faces:
+    max_faces
         Maximum number of faces to keep per mesh.
-    jobs:
+    jobs
         Number of worker processes; 0 means one per CPU core and 1 decimates
         in the calling process.
 

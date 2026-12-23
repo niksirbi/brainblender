@@ -17,17 +17,17 @@ def write_manifest(
 
     Parameters
     ----------
-    output_dir:
+    output_dir
         Fetch folder to write meshes.json to.
-    atlas_name:
+    atlas_name
         Name of the source atlas.
-    species:
+    species
         Species name from atlas metadata.
-    regions:
-        List of region metadata dicts (must include 'file', relative to
-        `output_dir`, 'n_vertices' and 'n_faces' in addition to atlas
+    regions
+        List of region metadata dicts (must include ``"file"``, relative to
+        `output_dir`, ``"n_vertices"`` and ``"n_faces"`` in addition to atlas
         metadata fields).
-    processing:
+    processing
         Dict describing processing parameters applied.
 
     """
@@ -54,15 +54,15 @@ def save_meshes(
 
     Parameters
     ----------
-    output_dir:
+    output_dir
         Fetch folder (created if it doesn't exist).
-    atlas_name:
+    atlas_name
         Name of the source atlas.
-    species:
+    species
         Species name from atlas metadata.
-    meshes:
+    meshes
         List of (region_metadata, processed_mesh) tuples.
-    processing:
+    processing
         Dict describing processing parameters applied.
 
     """
@@ -94,13 +94,13 @@ def write_volumes_manifest(
 
     Parameters
     ----------
-    output_dir:
+    output_dir
         Fetch folder (created if it doesn't exist).
-    atlas_name:
+    atlas_name
         Name of the source atlas.
-    species:
+    species
         Species name from atlas metadata.
-    volumes:
+    volumes
         One dict per volume, as returned by `brainblender.atlas.volume_entry`.
 
     """

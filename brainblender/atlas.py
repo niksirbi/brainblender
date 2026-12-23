@@ -16,8 +16,8 @@ def load_atlas(atlas_name: str) -> BrainGlobeAtlas:
 
     Parameters
     ----------
-    atlas_name:
-        Name of the atlas (e.g. "eurasian_blackcap_25um").
+    atlas_name
+        Name of the atlas (e.g. ``"eurasian_blackcap_25um"``).
 
     Returns
     -------
@@ -29,10 +29,10 @@ def load_atlas(atlas_name: str) -> BrainGlobeAtlas:
 
 
 def _get_regions_at_depth(atlas: BrainGlobeAtlas, parent: str, depth: int) -> list[str]:
-    """Get region acronyms `depth` levels below parent.
+    """Get region acronyms `depth` levels below `parent`.
 
     Branches that end sooner contribute their leaf instead, so the result is
-    the leaves of the tree `list-regions --depth` prints, covering the whole parent.
+    the leaves of the tree ``list-regions --depth`` prints, covering the whole parent.
     """
     parent_id = atlas.structures[parent]["id"]
     current_level = [parent_id]
@@ -58,14 +58,14 @@ def resolve_regions(
 
     Parameters
     ----------
-    atlas:
+    atlas
         A loaded BrainGlobeAtlas instance.
-    regions:
+    regions
         Explicit list of region acronyms.
-    children_of:
+    children_of
         Parent region acronym for hierarchy-based selection. Defaults to the
         root region, unless only `regions` are given.
-    depth:
+    depth
         Hierarchy level below `children_of`; leaves above that level are
         included too. Defaults to 1 (the direct children) when `children_of`
         is given.
@@ -98,9 +98,9 @@ def get_region_metadata(atlas: BrainGlobeAtlas, acronym: str) -> dict:
 
     Parameters
     ----------
-    atlas:
+    atlas
         A loaded BrainGlobeAtlas instance.
-    acronym:
+    acronym
         Region acronym.
 
     Returns
@@ -126,7 +126,26 @@ def get_region_metadata(atlas: BrainGlobeAtlas, acronym: str) -> dict:
 
 
 def levels_to_fetch(n_levels: int, finest: int) -> list[int]:
-    """Return pyramid levels from the coarsest down to `finest`."""
+    """Return pyramid levels from the coarsest down to `finest`.
+
+    Parameters
+    ----------
+    n_levels
+        Number of levels in the pyramid.
+    finest
+        Finest level to include (0 = full resolution).
+
+    Returns
+    -------
+    list[int]
+        Level indices, from ``n_levels - 1`` down to `finest`.
+
+    Raises
+    ------
+    ValueError
+        If `finest` is not a level of the pyramid.
+
+    """
     if not 0 <= finest < n_levels:
         raise ValueError(f"Level must be in 0..{n_levels - 1}, got {finest}")
     return list(range(n_levels - 1, finest - 1, -1))
@@ -140,7 +159,7 @@ def level_resolutions(multiscale: dict) -> list[tuple[str, str]]:
 
     Parameters
     ----------
-    multiscale:
+    multiscale
         One entry of the OME-Zarr ``multiscales`` list.
 
     Returns
@@ -174,7 +193,7 @@ def volume_locations(metadata: dict) -> dict[str, tuple[str, str]]:
 
     Parameters
     ----------
-    metadata:
+    metadata
         Atlas metadata (``BrainGlobeAtlas.metadata``).
 
     Returns
@@ -200,7 +219,7 @@ def pyramid_levels(atlas: BrainGlobeAtlas) -> dict[str, list[tuple[str, str]]]:
 
     Parameters
     ----------
-    atlas:
+    atlas
         A loaded BrainGlobeAtlas instance.
 
     Returns
@@ -223,12 +242,12 @@ def fetch_volume(atlas: BrainGlobeAtlas, name: str, level: int) -> Path:
 
     Parameters
     ----------
-    atlas:
+    atlas
         A loaded BrainGlobeAtlas instance.
-    name:
-        Volume name, as returned by ``volume_locations`` (e.g. ``"template"``,
+    name
+        Volume name, as returned by `volume_locations` (e.g. ``"template"``,
         ``"annotation"``, or an additional reference).
-    level:
+    level
         Finest pyramid level to download (0 = full resolution).
 
     Returns
@@ -258,11 +277,11 @@ def volume_entry(atlas: BrainGlobeAtlas, name: str, level: int) -> dict:
 
     Parameters
     ----------
-    atlas:
+    atlas
         A loaded BrainGlobeAtlas instance.
-    name:
+    name
         Volume name, as in `volume_locations`.
-    level:
+    level
         Pyramid level to describe (0 = full resolution).
 
     Returns
@@ -271,8 +290,13 @@ def volume_entry(atlas: BrainGlobeAtlas, name: str, level: int) -> dict:
         Keys: name, kind (template, annotation or reference), zarr (absolute
         path), level (the level's path in the zarr, e.g. ``"s2"``), axes, and
         voxel_size_mm, shape, extent_mm and origin_mm, all in the order of
-        `axes`. origin_mm is the level's OME-Zarr translation: the position
+        axes. origin_mm is the level's OME-Zarr translation: the position
         of its first voxel (0 if the level has none).
+
+    Raises
+    ------
+    ValueError
+        If the volume's spatial unit is neither millimeter nor micrometer.
 
     """
     location, file = volume_locations(atlas.metadata)[name]

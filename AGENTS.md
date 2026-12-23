@@ -61,6 +61,10 @@ uv run ruff format brainblender/      # Format
 - Package layout: `brainblender/` (no `src/` layout)
 - CLI entry point: `brainblender.cli:app` (registered in `[project.scripts]`)
 - Type hints required
-- Docstrings use NumPy style
+- Docstrings use NumPy style, kept consistent rather than strictly numpydoc-compliant:
+  - Public functions get Parameters, Returns (or Yields) and Raises sections as they apply; private helpers, tests, scene scripts and typer commands (whose docstring is the `--help` text) only need a summary
+  - Parameter headers are bare names: the type hints already give types and defaults. Returns and Yields keep their type line
+  - Single backticks for Python names (parameters, functions, constants), double backticks for literal code (commands, values, paths, dict keys)
+  - Leave a blank line before the closing quotes after the last section (ruff D413)
 - Code quality enforced via pre-commit: ruff (lint + format), mypy, codespell
 - Versioning via setuptools_scm (git tags); create `git tag v<X.Y.Z>` to cut a release

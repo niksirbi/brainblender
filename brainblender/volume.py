@@ -22,15 +22,15 @@ def default_window(normalized: np.ndarray) -> tuple[float, float, float]:
     range. For example, with a gray-scale colour map, voxels below the lower bound
     ``lo`` of the window are black, voxels above the upper bound ``hi`` are white,
     and voxels in between are shades of gray. ``lo`` and ``hi`` are set to the
-    ``WINDOW_PERCENTILES`` of the tissue voxels, i.e. those above ``TISSUE_MIN``.
+    `WINDOW_PERCENTILES` of the tissue voxels, i.e. those above `TISSUE_MIN`.
 
     Voxels below the opacity floor are fully transparent. By default, ``floor`` is set
-    to be halfway between ``TISSUE_MIN`` and ``lo``. This way it hides the background
+    to be halfway between `TISSUE_MIN` and ``lo``. This way it hides the background
     and soft brain edge, but not the tissue inside the contrast window.
 
     Parameters
     ----------
-    normalized : np.ndarray
+    normalized
         Voxel intensities normalized to 0..1 (value / (max + 1)).
 
     Returns
@@ -59,14 +59,14 @@ def volume_window(
 ) -> dict[str, list[float] | float | str]:
     """Compute the default contrast window and opacity floor of a volume.
 
-    The window is computed from the finest of ``levels`` with at most
-    ``MAX_WINDOW_VOXELS`` voxels, or from the coarsest level if none is that small.
+    The window is computed from the finest of `levels` with at most
+    `MAX_WINDOW_VOXELS` voxels, or from the coarsest level if none is that small.
 
     Parameters
     ----------
-    zarr_path : Path
+    zarr_path
         Path to the volume's OME-Zarr.
-    levels : list[str]
+    levels
         Paths of the candidate pyramid levels within the zarr, from finest to
         coarsest, e.g. ``["s2", "s3"]``. Their voxel data must be downloaded.
 
@@ -74,7 +74,7 @@ def volume_window(
     -------
     dict[str, list[float] | float | str]
         ``{"window": [lo, hi], "floor": floor, "window_level": level}``: the
-        contrast window and opacity floor as returned by ``default_window``,
+        contrast window and opacity floor as returned by `default_window`,
         and the pyramid level used to compute them.
 
     """

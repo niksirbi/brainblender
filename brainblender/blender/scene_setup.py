@@ -13,13 +13,29 @@ SUPERIOR = Vector((0, 0, 1))
 
 
 def script_args() -> list[str]:
-    """Return the args Blender passes to the script after '--'."""
+    """Return the args Blender passes to the script after ``--``.
+
+    Returns
+    -------
+    list[str]
+        The script args, or an empty list if there are none.
+
+    """
     argv = sys.argv
     return argv[argv.index("--") + 1 :] if "--" in argv else []
 
 
 def scene_args() -> tuple[Path, Path]:
-    """Return (fetch_dir, output_png) from the script args."""
+    """Return the fetch folder and output PNG path from the script args.
+
+    Exits with a usage message unless there are exactly two args.
+
+    Returns
+    -------
+    tuple[Path, Path]
+        ``(fetch_dir, output_png)``.
+
+    """
     args = script_args()
     if len(args) != 2:
         print(
@@ -31,7 +47,14 @@ def scene_args() -> tuple[Path, Path]:
 
 
 def scene_bounds() -> tuple[Vector, float]:
-    """Return the center and bounding-sphere radius of all mesh objects."""
+    """Return the center and bounding-sphere radius of all mesh objects.
+
+    Returns
+    -------
+    tuple[Vector, float]
+        ``(center, radius)`` of the sphere around the meshes' bounding box.
+
+    """
     corners = [
         obj.matrix_world @ Vector(corner)
         for obj in bpy.context.scene.objects
@@ -50,10 +73,23 @@ def add_camera(
     margin: float = 1.15,
     resolution: tuple[int, int] = (1920, 1920),
 ) -> None:
-    """Add a camera along view_direction (target → camera) that frames all meshes.
+    """Add a camera along `view_direction` that frames all meshes.
 
     Also sets the render resolution, since the framing depends on its aspect.
-    The meshes fill 1/margin of the frame along its tighter side.
+
+    Parameters
+    ----------
+    target
+        Point the camera looks at, e.g. the center from `scene_bounds`.
+    radius
+        Radius of the scene, e.g. from `scene_bounds`.
+    view_direction
+        Direction from `target` to the camera.
+    margin
+        The meshes fill 1/margin of the frame along its tighter side.
+    resolution
+        Render resolution in pixels (x, y).
+
     """
     view_direction = view_direction.normalized()
     scene = bpy.context.scene
@@ -82,7 +118,16 @@ def add_camera(
 
 
 def add_light(view_direction: Vector, energy: float = 3.0) -> None:
-    """Add a sun shining roughly from the camera, tilted towards superior."""
+    """Add a sun shining roughly from the camera, tilted towards superior.
+
+    Parameters
+    ----------
+    view_direction
+        Direction from the scene to the camera, as passed to `add_camera`.
+    energy
+        Sun strength.
+
+    """
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", type="SUN"))
     sun.data.energy = energy
     bpy.context.scene.collection.objects.link(sun)
@@ -91,7 +136,14 @@ def add_light(view_direction: Vector, energy: float = 3.0) -> None:
 
 
 def render(path: Path) -> None:
-    """Render the active camera to a PNG."""
+    """Render the active camera to a PNG.
+
+    Parameters
+    ----------
+    path
+        Where to write the PNG; missing parent folders are created.
+
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     scene = bpy.context.scene
     scene.render.image_settings.file_format = "PNG"
