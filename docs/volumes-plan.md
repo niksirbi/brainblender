@@ -57,7 +57,14 @@ Decisions:
   used is recorded as `window_level`.
 - `import-volumes` loads intensity volumes with Microscopy Nodes and places
   them in mesh space (mm, centred, X right, Y anterior, Z superior), so meshes
-  and volumes can be combined in one scene.
+  and volumes can be combined in one scene. Placement centres each volume by
+  its extent; `origin_mm` isn't needed (on the Allen mouse atlas, volume and
+  root mesh agree to within half a coarse voxel).
+- `import-volumes` also applies each volume's look (window, floor, opacity
+  ramp, shading), scoped to its own holder. Microscopy Nodes normalizes from
+  the lowest non-zero intensity, so its minimum is reset to 0 to match
+  `volumes.json`'s value / (max + 1). Scene-wide render settings (engine,
+  background, view transform) are left to scenes.
 - Microscopy Nodes uses the x spacing for y too, so `import-volumes` (not
   `fetch-volumes`) rejects volumes whose y and x spacing differ. Fetching stays
   general: e.g. the fly template (0.519 x 1 x 0.519 µm) can still be fetched.
@@ -88,18 +95,22 @@ Done:
    - 5b: `fetch-volumes` adds `window`, `floor` and `window_level` to template /
      reference entries (`volume_window`, voxel cap); `zarr` is a direct
      dependency.
+6. Import side, in four commits:
+   - 6a: `import-volumes FETCH_DIR` command with a placeholder Blender script.
+   - 6b: `import_volumes.py` loads templates and references with Microscopy
+     Nodes and poses them in mesh space; `tests/synthetic.py` ported; a
+     headless Blender test (skipped without Microscopy Nodes) and a
+     `mesh.normalize` test catch axis swaps and flips.
+   - 6c: each volume is shaded over its contrast window and opacity floor.
+   - 6d: volumes with unequal y/x spacing are rejected before anything loads.
 
 Next:
 
-6. **Import side.** `import-volumes FETCH_DIR` plus
-   `brainblender/blender/import_volumes.py`, built from
-   `brainblender/blender/volume_setup.py` (load, pose like meshes, look).
-   Port `tests/test_volume_scene.py` (headless Blender; skips without
-   Microscopy Nodes) and `tests/synthetic.py` (OME-Zarr writer), if it still
-   needs it. Reject volumes with unequal y/x spacing. Decide here whether
-   placement needs `origin_mm`.
 7. **Template-cut scene.** Port `brainblender/blender/cut.py` + `tests/test_cut.py`
    and `scenes/allen-mouse-template-cut/`, rebuilt on `import_volumes()`.
+   The scene sets the render settings (Cycles, dark background, Standard view
+   transform, volume step rate) and ports PR #5's render test
+   (`tests/test_volume_scene.py`).
 8. **Smaller, independent items** (any order):
    - Save a `.blend` next to every scene render (no `.blend1` backup).
    - Pre-commit mypy hook runs `uv run mypy brainblender/`, and mypy skips
@@ -114,3 +125,5 @@ Dropped: PR #5's design doc under `docs/superpowers/specs/`.
 - Single cut plane only.
 - Cut settings are validated only after the Microscopy Nodes load.
 - Microscopy Nodes' slice-cube mode isn't forced to "shader".
+- Reloading a volume from the Microscopy Nodes panel undoes the intensity
+  minimum reset, shifting the look slightly.
