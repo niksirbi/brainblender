@@ -15,6 +15,7 @@ import pytest
 import trimesh
 from synthetic import write_ome_zarr
 
+from brainblender.blender.cut import Axis, cut_position_mm, kept_box, kept_interval
 from brainblender.mesh import normalize
 
 BLENDER = os.environ.get("BLENDER", "blender")
@@ -118,6 +119,60 @@ def _entry(name: str, kind: str, zarr_path: Path) -> dict:
     return entry
 
 
+# Imports the volumes, cuts them, and reports, per cut volume: the world
+# bounds of its slice cube, and whether its shader slices by that cube.
+CUT_REPORT = """
+import json, sys
+from pathlib import Path
+import bpy
+from mathutils import Vector
+sys.path.insert(0, {scripts!r})
+from import_volumes import cut_volume, import_volumes
+
+fetch_dir, cache_dir = Path({fetch_dir!r}), Path({cache_dir!r})
+holders = {{h.name: h for h in import_volumes(fetch_dir, cache_dir=cache_dir)}}
+for name, axis, interval in {cuts!r}:
+    cut_volume(holders[name], axis, interval)
+bpy.context.view_layer.update()
+
+report = {{}}
+for name in {{name for name, _, _ in {cuts!r}}}:
+    holder = holders[name]
+    cube = next(c for c in holder.children if c.name.startswith("slice cube"))
+    volume = next(c for c in holder.children if c.type == "VOLUME")
+    nodes = volume.material_slots[0].material.node_tree.nodes
+    slicer = nodes["[Microscopy Nodes Slice Cube Coordinates]"].object
+    corners = [cube.matrix_world @ Vector(c) for c in cube.bound_box]
+    report[name] = {{
+        "bounds": [[min(p[i] for p in corners), max(p[i] for p in corners)]
+                   for i in range(3)],
+        "own_cube": slicer == cube,
+    }}
+Path({out!r}).write_text(json.dumps(report))
+"""
+
+
+def _write_fetch_dir(tmp_path: Path) -> Path:
+    """Write a template, an annotation and a reference, all of the blob volume."""
+    data = np.zeros(SHAPE, dtype=np.uint16)
+    data[BLOB] = BLOB_VALUE
+    template = write_ome_zarr(tmp_path / "template.ome.zarr", data, 0.1, levels=1)
+    ref = write_ome_zarr(tmp_path / "ref.ome.zarr", data, 0.1, levels=1)
+    fetch_dir = tmp_path / "fetch"
+    fetch_dir.mkdir()
+    manifest = {
+        "atlas": "synthetic",
+        "species": "none",
+        "volumes": [
+            _entry("template", "template", template),
+            _entry("annotation", "annotation", template),
+            _entry("ref", "reference", ref),
+        ],
+    }
+    (fetch_dir / "volumes.json").write_text(json.dumps(manifest))
+    return fetch_dir
+
+
 def _blob_like_a_mesh() -> np.ndarray:
     """World bounds of the blob as a BrainGlobe mesh, through `mesh.normalize`.
 
@@ -142,22 +197,7 @@ def test_import_volumes_places_and_shades_volumes(tmp_path: Path) -> None:
     normalize intensities as volumes.json does (value / (max + 1)), even with
     no intensities between background and the blob.
     """
-    data = np.zeros(SHAPE, dtype=np.uint16)
-    data[BLOB] = BLOB_VALUE
-    template = write_ome_zarr(tmp_path / "template.ome.zarr", data, 0.1, levels=1)
-    ref = write_ome_zarr(tmp_path / "ref.ome.zarr", data, 0.1, levels=1)
-    fetch_dir = tmp_path / "fetch"
-    fetch_dir.mkdir()
-    manifest = {
-        "atlas": "synthetic",
-        "species": "none",
-        "volumes": [
-            _entry("template", "template", template),
-            _entry("annotation", "annotation", template),
-            _entry("ref", "reference", ref),
-        ],
-    }
-    (fetch_dir / "volumes.json").write_text(json.dumps(manifest))
+    fetch_dir = _write_fetch_dir(tmp_path)
     out = tmp_path / "report.json"
     script = REPORT.format(
         scripts=str(BLENDER_SCRIPTS),
@@ -215,3 +255,51 @@ def test_import_volumes_rejects_unequal_xy_spacing(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "needs equal y and x voxel sizes, got 0.2 and 0.1 mm" in result.stderr
+
+
+def test_cut_volume_keeps_the_span_cut_py_computes(tmp_path: Path) -> None:
+    """Each volume's slice cube spans the kept box from `cut.kept_box`.
+
+    The template is cut along AP (keeping posterior) and SI (keeping superior),
+    the reference along LR (keeping right): every axis, both sides, combined
+    cuts, and cuts that stay with their own volume.
+    """
+    extent = tuple(n * VOXEL_UM / 1000 for n in SHAPE)
+    ap, si, lr = extent
+    lengths = {"AP": ap, "SI": si, "LR": lr}
+
+    def cut(name: str, axis: Axis, keep: str) -> tuple[str, Axis, tuple]:
+        position = cut_position_mm(lengths[axis], fraction=0.3)
+        return name, axis, kept_interval(lengths[axis], position, axis, keep)
+
+    cuts = [
+        cut("template", "AP", "posterior"),
+        cut("template", "SI", "superior"),
+        cut("ref", "LR", "right"),
+    ]
+    out = tmp_path / "report.json"
+    script = CUT_REPORT.format(
+        scripts=str(BLENDER_SCRIPTS),
+        fetch_dir=str(_write_fetch_dir(tmp_path)),
+        cache_dir=str(tmp_path / "cache"),
+        out=str(out),
+        cuts=cuts,
+    )
+
+    subprocess.run(
+        [BLENDER, "-b", "--python-exit-code", "1", "--python-expr", script],
+        check=True,
+        timeout=300,
+    )
+
+    report = json.loads(out.read_text())
+    mesh_index = {"LR": 0, "AP": 1, "SI": 2}
+    for name in ("template", "ref"):
+        expected = np.array([[-lr, lr], [-ap, ap], [-si, si]]) / 2
+        for _, axis, interval in (c for c in cuts if c[0] == name):
+            centre, _ = kept_box(extent, axis, interval)
+            i = mesh_index[axis]
+            half = (interval[1] - interval[0]) / 2
+            expected[i] = [centre[i] - half, centre[i] + half]
+        assert np.array(report[name]["bounds"]) == pytest.approx(expected, abs=1e-4)
+        assert report[name]["own_cube"]

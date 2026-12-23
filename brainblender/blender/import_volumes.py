@@ -17,6 +17,7 @@ import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cut import Axis  # noqa: E402
 from import_meshes import clear_default_scene, frame_viewport  # noqa: E402
 
 TESTED_MICROSCOPY_NODES_VERSION = "3.1.3"
@@ -40,6 +41,8 @@ EMISSION_SCATTERING = 0.3
 # Opacity ramps up from 0 at the floor to
 # near-opaque at floor + this (normalized intensity).
 EDGE_SOFTNESS = 0.1
+# Slice-cube (holder-local, "rsa") axis of each anatomical axis
+_LOCAL_INDEX = {"LR": 0, "SI": 1, "AP": 2}
 
 
 def _require(collection: Any, name: str, kind: str) -> Any:
@@ -194,6 +197,44 @@ def apply_look(holder: bpy.types.Object, window: list[float], floor: float) -> N
     _require(
         shading, "Emission / Scattering", "input"
     ).default_value = EMISSION_SCATTERING
+
+
+def cut_volume(
+    holder: bpy.types.Object, axis: Axis, interval: tuple[float, float]
+) -> None:
+    """Hide the part of a volume outside a span along one axis.
+
+    Microscopy Nodes only draws the part of a volume inside its slice cube.
+    This moves and resizes the cube along `axis` to cover just `interval`.
+    It leaves the other axes as they are, so successive calls along different
+    axes add up.
+
+    Parameters
+    ----------
+    holder
+        Microscopy Nodes holder object, as returned by `load_volume`.
+    axis
+        Anatomical axis of the cut. One of ``"AP"``, ``"SI"``, ``"LR"``.
+    interval
+        ``(start, end)`` of the part to keep along `axis`, in mm from its
+        anterior, superior or right end, e.g. as returned by
+        `cut.kept_interval`.
+
+    Raises
+    ------
+    RuntimeError
+        If the holder has no slice cube.
+
+    """
+    cube = next((c for c in holder.children if c.name.startswith("slice cube")), None)
+    if cube is None:
+        raise RuntimeError(f"No slice cube under {holder.name} {_TESTED_NOTE}")
+    # The cube's mesh spans -1..1, and its local origin is the volume's
+    # right, superior, anterior corner, where kept spans are measured from.
+    i = _LOCAL_INDEX[axis]
+    lo, hi = interval
+    cube.location[i] = (lo + hi) / 2
+    cube.scale[i] = (hi - lo) / 2
 
 
 def _check_importable(volume: dict[str, Any]) -> None:
