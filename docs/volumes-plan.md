@@ -120,18 +120,19 @@ Done:
      scene test.
    - 7e: cubic volume interpolation removes most ring artifacts.
 
-Next:
+8. Smaller items:
+   - The pre-commit mypy hook runs `uv run mypy brainblender/` in the project
+     environment; Blender-only imports are skipped.
+   - Every scene render saves a `.blend` next to it (no `.blend1` backup).
 
-8. **Smaller, independent items** (any order):
-   - Save a `.blend` next to every scene render (no `.blend1` backup).
-   - Pre-commit mypy hook runs `uv run mypy brainblender/`, and mypy skips
-     Blender-only imports.
-   - Maybe: frame the camera on the tissue rather than the kept box, and try
-     the 25 µm level against the remaining faint rings.
-   - Check the README's Microscopy Nodes version note (2.2.4+; tested with
-     3.1.3).
+Tried: the 25 µm level (`LEVEL=1`) removes nearly all remaining rings, at
+about 3.5 minutes per full render (vs 1.5 at 50 µm); the scene keeps 50 µm as
+its default.
 
-Each of these may split further into smaller commits.
+Open, not planned for this PR:
+
+- Frame the camera on the tissue rather than the kept box.
+- Check the README's Microscopy Nodes version note (2.2.4+; tested with 3.1.3).
 
 Dropped: PR #5's design doc under `docs/superpowers/specs/`.
 
