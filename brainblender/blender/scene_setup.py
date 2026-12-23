@@ -11,6 +11,9 @@ RIGHT = Vector((1, 0, 0))
 ANTERIOR = Vector((0, 1, 0))
 SUPERIOR = Vector((0, 0, 1))
 
+# Near-black, so the volume stands out without blending into the background
+VOLUME_BACKGROUND = (0.02, 0.02, 0.02, 1.0)
+
 
 def script_args() -> list[str]:
     """Return the args Blender passes to the script after ``--``.
@@ -133,6 +136,32 @@ def add_light(view_direction: Vector, energy: float = 3.0) -> None:
     bpy.context.scene.collection.objects.link(sun)
     key = -(view_direction.normalized() + SUPERIOR).normalized()
     sun.rotation_euler = key.to_track_quat("-Z", "Y").to_euler()
+
+
+def setup_volume_render(preview: bool = False) -> None:
+    """Set up the scene to render volumes with Cycles, on a dark background.
+
+    Parameters
+    ----------
+    preview
+        Whether to render fast at low quality (half resolution, few samples),
+        to check framing, instead of at full quality.
+
+    """
+    scene = bpy.context.scene
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("World")
+    scene.world.use_nodes = True
+    background = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
+    background.inputs["Color"].default_value = VOLUME_BACKGROUND
+    scene.view_settings.view_transform = "Standard"
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "GPU"  # falls back to CPU when no GPU is set up
+    scene.cycles.volume_step_rate = 1.0  # coarser steps under-sample dense tissue
+    scene.render.resolution_percentage = 50 if preview else 100
+    scene.cycles.samples = 16 if preview else 128
+    scene.cycles.use_adaptive_sampling = not preview
+    scene.cycles.use_denoising = True
 
 
 def render(path: Path) -> None:
