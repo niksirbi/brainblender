@@ -59,3 +59,30 @@ def test_setup_volume_render(
     assert report["volume_step_rate"] == 1.0
     assert report["resolution_percentage"] == percentage
     assert report["samples"] == samples
+
+
+def test_render_saves_blend_without_backup(tmp_path: Path) -> None:
+    """Each render saves the scene as .blend; re-rendering leaves no .blend1."""
+    png = tmp_path / "renders" / "out.png"
+    script = f"""
+import sys
+from pathlib import Path
+import bpy
+sys.path.insert(0, {str(BLENDER_SCRIPTS)!r})
+from scene_setup import render
+
+scene = bpy.context.scene
+scene.render.engine = "BLENDER_WORKBENCH"
+scene.render.resolution_x = scene.render.resolution_y = 32
+render(Path({str(png)!r}))
+render(Path({str(png)!r}))
+"""
+
+    subprocess.run(
+        [BLENDER, "-b", "--factory-startup", "--python-exit-code", "1"]
+        + ["--python-expr", script],
+        check=True,
+        timeout=120,
+    )
+
+    assert sorted(p.name for p in png.parent.iterdir()) == ["out.blend", "out.png"]

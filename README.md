@@ -257,4 +257,4 @@ Available scenes:
 
 Each scene writes to its own folder in [your data folder](#choosing-where-data-goes), e.g.
 `$BRAINBLENDER_DATA_DIR/scenes/blackcap-parcellation/`, with one sub-folder per fetched atlas
-and the rendered images in `renders/`.
+and the rendered images in `renders/`, each next to a `.blend` of its scene to reopen and tweak in Blender.

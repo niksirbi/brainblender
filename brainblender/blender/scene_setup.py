@@ -169,7 +169,9 @@ def setup_volume_render(preview: bool = False) -> None:
 
 
 def render(path: Path) -> None:
-    """Render the active camera to a PNG.
+    """Render the active camera to a PNG, saving the scene next to it as .blend.
+
+    The .blend lets the scene be reopened and tweaked in Blender.
 
     Parameters
     ----------
@@ -178,6 +180,9 @@ def render(path: Path) -> None:
 
     """
     path.parent.mkdir(parents=True, exist_ok=True)
+    blend = path.with_suffix(".blend")
+    blend.unlink(missing_ok=True)  # overwriting would leave a .blend1 backup
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend), copy=True)
     scene = bpy.context.scene
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(path)
