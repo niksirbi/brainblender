@@ -1,5 +1,6 @@
 ci:
     autoupdate_schedule: monthly
+    skip: [mypy] # needs uv and the project environment
 repos:
     - repo: https://github.com/pre-commit/pre-commit-hooks
       rev: v6.0.0
@@ -27,11 +28,15 @@ repos:
       hooks:
           - id: ruff-check
           - id: ruff-format
-    - repo: https://github.com/pre-commit/mirrors-mypy
-      rev: v2.4.0
+    # Runs in the project environment, so third-party types are checked too
+    - repo: local
       hooks:
           - id: mypy
-            exclude: ^(tests|docs|scenes)/
+            name: mypy
+            entry: uv run mypy brainblender/
+            language: system
+            pass_filenames: false
+            types: [python]
     - repo: https://github.com/codespell-project/codespell
       rev: v2.4.3
       hooks:
