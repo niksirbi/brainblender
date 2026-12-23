@@ -25,7 +25,7 @@ brainblender/
   blender/
     __init__.py
     import_meshes.py # Standalone Blender script (bpy + stdlib only)
-    import_volumes.py # Standalone Blender script for volumes.json (loading in progress)
+    import_volumes.py # Standalone Blender script: loads volumes.json with Microscopy Nodes
     scene_setup.py   # Shared scene helpers: directions, camera, light, render
     palette.py       # Named colours shared across scenes
 scenes/<name>/       # One folder per scene workflow
@@ -46,6 +46,7 @@ uv run brainblender list-regions <atlas> --depth 2   # Show region tree
 uv run brainblender fetch-volumes <atlas> -v template,annotation --level 2  # Download levels s<max>..s2, write volumes.json
 uv run brainblender fetch-meshes <atlas> --regions root  # Mesh pipeline, writes $BRAINBLENDER_DATA_DIR/<atlas>/ (meshes.json + meshes/)
 uv run brainblender import-meshes <fetch_dir>  # Open Blender with the meshes (uses $BLENDER)
+uv run brainblender import-volumes <fetch_dir>  # Open Blender with the volumes (needs Microscopy Nodes)
 uv sync --group dev                   # Install dependencies including dev tools
 uv run pre-commit install             # Set up pre-commit hooks (once after cloning)
 uv run pre-commit run --all-files     # Run all hooks manually

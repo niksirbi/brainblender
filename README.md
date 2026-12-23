@@ -221,9 +221,16 @@ For templates and additional references, it also records a default contrast `win
 and opacity `floor` (see `brainblender/volume.py`).
 As with meshes, each `fetch-volumes` call into the same folder replaces `volumes.json`.
 
-You can load the OME-Zarr files listed in `volumes.json` using Microscopy Nodes;
-see the relevant
-[Microscopy Nodes docs](https://aafkegros.github.io/MicroscopyNodes/latest/tutorials/2_loading_data/).
+To open Blender with the fetched volumes imported:
+
+```bash
+uv run brainblender import-volumes ~/brainblender-data/allen_mouse_50um
+```
+
+This loads each template and reference listed in `volumes.json` with Microscopy Nodes,
+at the fetched level, and places it in the same space as the meshes
+(1 Blender unit = 1 mm, centred on the atlas), so the two can be combined.
+Annotations are skipped for now.
 
 ## Scenes
 

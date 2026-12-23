@@ -42,15 +42,15 @@ def normalize(
     atlas_center_um = np.array(shape) * np.array(resolution) / 2.0
     vertices = (mesh.vertices - atlas_center_um) / 1000.0
 
-    # Reorient from BrainGlobe ASR (X=A→P, Y=S→I, Z=R→L)
-    # to Blender convention (X=right, Y=forward, Z=up)
+    # Reorient from BrainGlobe's "asr" (axes run A→P, S→I, R→L) to mesh space,
+    # "lpi" in brainglobe-space terms (X right, Y anterior, Z superior)
     reoriented = np.empty_like(vertices)
-    reoriented[:, 0] = -vertices[:, 2]  # Blender X = -Atlas Z (Right)
-    reoriented[:, 1] = -vertices[:, 0]  # Blender Y = -Atlas X (Anterior)
-    reoriented[:, 2] = -vertices[:, 1]  # Blender Z = -Atlas Y (Superior)
+    reoriented[:, 0] = -vertices[:, 2]  # X (right) = -(R→L)
+    reoriented[:, 1] = -vertices[:, 0]  # Y (anterior) = -(A→P)
+    reoriented[:, 2] = -vertices[:, 1]  # Z (superior) = -(S→I)
     mesh.vertices = reoriented
-    # ASR is a left-handed frame, so this mapping is a reflection; reverse the
-    # face winding to keep normals pointing outward.
+    # "asr" is left-handed and "lpi" right-handed, so this mapping is a
+    # reflection; reverse the face winding to keep normals pointing outward.
     mesh.invert()
     return mesh
 
